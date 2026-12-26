@@ -3,6 +3,8 @@ name: CI
 # Automatic runs are paused while the MVP is being completed.
 # Keep manual dispatch available for a deliberate validation pass later.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
