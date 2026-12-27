@@ -362,8 +362,9 @@ class MlsRelayEventPage {
     required List<MlsRelayEvent> events,
     required this.nextCursor,
   }) : events = List.unmodifiable(events) {
-    if (nextCursor != null && !_isUuid(nextCursor)) {
-      throw ArgumentError.value(nextCursor, 'nextCursor', 'Invalid relay cursor.');
+    final cursor = nextCursor;
+    if (cursor != null && !_isUuid(cursor)) {
+      throw ArgumentError.value(cursor, 'nextCursor', 'Invalid relay cursor.');
     }
     if (this.events.length > 50) {
       throw ArgumentError('An MLS relay page cannot contain more than 50 events.');

@@ -265,7 +265,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     return '${_typingUsernames.length} people are typing…';
   }
 
-  void _onDraftChanged(String value) {
+  void _onComposerTextChanged(String value) {
     if (!_draftLoaded) return;
     if (value.trim().isEmpty) {
       _stopTyping();
@@ -1232,7 +1232,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
             const SizedBox(height: 6),
             TextField(
               controller: _draftController,
-              onChanged: _onDraftChanged,
+              onChanged: _onComposerTextChanged,
               enabled: _draftLoaded && !_draftBusy && !_sending,
               minLines: 1,
               maxLines: 3,

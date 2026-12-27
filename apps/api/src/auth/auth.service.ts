@@ -139,6 +139,7 @@ export class AuthService {
     const nextToken = randomBytes(48).toString('base64url');
     const nextHash = this.hashToken(nextToken);
     const nextExpiry = new Date(now.getTime() + REFRESH_SESSION_MS);
+    const installationId = existing.installationId;
 
     const rotated = await this.prisma.$transaction(async (tx) => {
       // Serialize refresh issuance with password changes, logout, and replay
@@ -150,13 +151,13 @@ export class AuthService {
       // rotation commits first and revocation then removes the replacement, or
       // revocation wins and no replacement token can be created.
       const activeInstallation = await tx.clientInstallation.updateMany({
-        where: { id: existing.installationId, userId: existing.userId, revokedAt: null },
+        where: { id: installationId, userId: existing.userId, revokedAt: null },
         data: { lastSeenAt: now },
       });
       if (activeInstallation.count !== 1) return false;
 
       const claimed = await tx.refreshSession.updateMany({
-        where: { id: existing.id, revokedAt: null, expiresAt: { gt: now }, installationId: existing.installationId },
+        where: { id: existing.id, revokedAt: null, expiresAt: { gt: now }, installationId },
         data: { revokedAt: now },
       });
       if (claimed.count !== 1) return false;

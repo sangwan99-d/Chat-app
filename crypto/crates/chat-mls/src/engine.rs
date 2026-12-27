@@ -5,8 +5,8 @@
 //! provide durable persistence or account/device attestation.
 
 use openmls::prelude::{
-    Ciphersuite, CredentialWithKey, MlsGroup, MlsGroupCreateConfig, MlsGroupJoinConfig,
-    MlsMessageBodyIn, MlsMessageIn, ProcessedMessageContent, StagedWelcome,
+    CredentialWithKey, MlsGroup, MlsGroupCreateConfig, MlsGroupJoinConfig,
+    MlsMessageBodyIn, MlsMessageIn, OpenMlsProvider, ProcessedMessageContent, ProtocolVersion, StagedWelcome,
     tls_codec::{Deserialize, Serialize},
 };
 use openmls_basic_credential::SignatureKeyPair;
@@ -97,7 +97,9 @@ impl MlsEngine {
         let incoming = MlsMessageIn::tls_deserialize_exact(key_package_tls)
             .map_err(|_| EngineError::InvalidMlsMessage)?;
         let key_package = match incoming.extract() {
-            MlsMessageBodyIn::KeyPackage(package) => package,
+            MlsMessageBodyIn::KeyPackage(package) => package
+                .validate(self.provider.crypto(), ProtocolVersion::Mls10)
+                .map_err(|_| EngineError::InvalidMlsMessage)?,
             _ => return Err(EngineError::InvalidMlsMessage),
         };
         let (commit, welcome, _group_info) = group

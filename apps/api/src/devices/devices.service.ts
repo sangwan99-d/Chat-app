@@ -410,7 +410,7 @@ export class DevicesService {
       });
       return {
         ...device,
-        identityKeyFingerprint: this.identityKeyFingerprint(device.identityKey),
+        identityKeyFingerprint: this.identityKeyFingerprint(device.identityKey!),
         oneTimePreKey,
       };
     }));
