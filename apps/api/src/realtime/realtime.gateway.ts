@@ -90,7 +90,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
   }
 
   afterInit(server: Namespace) {
-    server.adapter(createAdapter(this.redis.pubClient, this.redis.subClient));
+    server.server.adapter(createAdapter(this.redis.pubClient, this.redis.subClient));
   }
 
   async handleConnection(client: Socket) {

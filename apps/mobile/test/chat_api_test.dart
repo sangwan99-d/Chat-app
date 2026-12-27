@@ -38,6 +38,11 @@ class MemoryTokenStore implements RefreshTokenStore {
   Future<void> clear() async { token = null; refreshToken = null; }
 }
 
+String jwt(int expiresAt) {
+  final payload = base64Url.encode(utf8.encode(jsonEncode({'exp': expiresAt}))).replaceAll('=', '');
+  return 'e30.$payload.signature';
+}
+
 http.Response jsonResponse(int status, Map<String, dynamic> body) =>
     http.Response(jsonEncode(body), status,
       headers: {'content-type': 'application/json'});

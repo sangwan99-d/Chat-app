@@ -43,9 +43,9 @@ void main() {
 
   test('persists completed attachment retry metadata without file bytes or signed URLs', () async {
     final pending = SecurePendingAttachmentStore(storage: storage);
-    const record = PendingAttachmentRecord(
+    final record = PendingAttachmentRecord(
       clientMessageId: 'client-message-123', fileName: 'report.pdf',
-      sizeBytes: 2048, sha256: 'a' * 64, caption: 'Quarterly report',
+      sizeBytes: 2048, sha256: List.filled(64, 'a').join(), caption: 'Quarterly report',
       submissionStarted: true, attachmentId: '00000000-0000-4000-8000-000000000123', uploaded: true,
     );
     await pending.save('conversation-a', record);

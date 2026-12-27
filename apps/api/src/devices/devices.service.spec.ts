@@ -634,7 +634,7 @@ describe('DevicesService', () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'requester-1' }, { id: 'user-1' }]),
       userBlock: { findFirst: jest.fn().mockResolvedValue(null) },
-      user: { findUnique: jest.fn().mockResolvedValue({ deviceRosterVersion: 0 }) }, user: { update: jest.fn().mockResolvedValue({}) },
+      user: { findUnique: jest.fn().mockResolvedValue({ deviceRosterVersion: 0 }), update: jest.fn().mockResolvedValue({}) },
       device: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       oneTimePreKey: { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn() },
     };

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, ServiceUnavailableException, TooManyRequestsException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, HttpException, HttpStatus, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { RedisService } from '../redis/redis.service';
 import { AuthService } from './auth.service';
@@ -18,10 +18,10 @@ export class AuthController {
     const remoteAddress = request.ip || request.socket.remoteAddress || 'unknown';
     try {
       if (!(await this.redis.allowAuthRegistration(remoteAddress))) {
-        throw new TooManyRequestsException('Too many registration attempts; try again later');
+        throw new HttpException('Too many registration attempts; try again later', HttpStatus.TOO_MANY_REQUESTS);
       }
     } catch (error) {
-      if (error instanceof TooManyRequestsException) throw error;
+      if (error instanceof HttpException && error.getStatus() === HttpStatus.TOO_MANY_REQUESTS) throw error;
       throw new ServiceUnavailableException('Registration protection is temporarily unavailable');
     }
     return this.auth.register(dto);
@@ -34,7 +34,7 @@ export class AuthController {
     const remoteAddress = request.ip || request.socket.remoteAddress || 'unknown';
     try {
       if (!(await this.redis.allowAuthLogin(dto.identifier, remoteAddress))) {
-        throw new TooManyRequestsException('Too many login attempts; try again later');
+        throw new HttpException('Too many login attempts; try again later', HttpStatus.TOO_MANY_REQUESTS);
       }
     } catch (error) {
       if (error instanceof TooManyRequestsException) throw error;

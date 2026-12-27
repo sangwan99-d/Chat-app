@@ -1,4 +1,4 @@
-import { ServiceUnavailableException, TooManyRequestsException } from '@nestjs/common';
+import { HttpException, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -33,7 +33,7 @@ describe('AuthController authentication abuse protection', () => {
   it('rejects registration before password hashing when the shared limit is reached', async () => {
     redis.allowAuthRegistration.mockResolvedValue(false);
     await expect(controller.register({ username: 'chat_user' } as never, request()))
-      .rejects.toBeInstanceOf(TooManyRequestsException);
+      .rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
     expect(auth.register).not.toHaveBeenCalled();
   });
 
