@@ -1526,6 +1526,57 @@ void main() {
     api.dispose();
   });
 
+  test('device backup multipart endpoints create, reconcile, upload, complete and abort', () async {
+    final store = MemoryTokenStore()..token = 'access-token';
+    final calls = <String>[];
+    final client = MockClient((request) async {
+      calls.add('${request.method} ${request.url.path}');
+      if (request.url.path == '/api/v1/backups/multipart') {
+        expect(request.method, 'POST');
+        expect(request.headers['Authorization'], 'Bearer access-token');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['sizeBytes'], 20 * 1024 * 1024);
+        expect(body['category'], 'VIDEO');
+        return jsonResponse(201, {'status': 'created', 'sessionId': '00000000-0000-4000-8000-000000000001',
+          'partSizeBytes': 8 * 1024 * 1024, 'partCount': 3});
+      }
+      if (request.url.path.endsWith('/parts')) {
+        return jsonResponse(200, {'sessionId': '00000000-0000-4000-8000-000000000001',
+          'partSizeBytes': 8 * 1024 * 1024, 'partCount': 3,
+          'completedParts': [{'partNumber': 1, 'etag': 'etag-1', 'sizeBytes': 8 * 1024 * 1024}],
+          'uploadParts': [{'partNumber': 2, 'uploadUrl': 'https://storage.example/part-2', 'headers': {}}]});
+      }
+      if (request.url.path == '/part-2') {
+        expect(request.method, 'PUT');
+        expect(request.bodyBytes, [1, 2, 3]);
+        return http.Response('', 200);
+      }
+      if (request.url.path.endsWith('/complete')) return jsonResponse(200, {'status': 'stored'});
+      if (request.method == 'DELETE') return jsonResponse(200, {'status': 'aborted'});
+      return jsonResponse(404, {'message': 'not found'});
+    });
+    final api = ChatApi(client: client, tokenStore: store,
+      baseUrl: 'https://chat.example/api/v1');
+    final session = await api.createDeviceBackupMultipartUpload(
+      category: 'VIDEO', sizeBytes: 20 * 1024 * 1024,
+      sha256Hex: List.filled(64, 'a').join(),
+      modifiedAt: DateTime.utc(2026, 12, 28), fileName: 'clip.mp4',
+    );
+    final id = session['sessionId'] as String;
+    final progress = await api.deviceBackupMultipartParts(id);
+    expect(progress['completedParts'], hasLength(1));
+    await api.putDeviceBackupMultipartPart(
+      uploadUrl: 'https://storage.example/part-2', bytes: [1, 2, 3],
+    );
+    await api.completeDeviceBackupMultipartUpload(id);
+    await api.abortDeviceBackupMultipartUpload(id);
+    expect(calls, contains('POST /api/v1/backups/multipart'));
+    expect(calls, contains('POST /api/v1/backups/multipart/$id/parts'));
+    expect(calls, contains('POST /api/v1/backups/multipart/$id/complete'));
+    expect(calls, contains('DELETE /api/v1/backups/multipart/$id'));
+    api.dispose();
+  });
+
   test('new client message IDs use the accepted safe UUID format', () {
     final api = ChatApi(
       client: MockClient((_) async => http.Response('{}', 200)),
