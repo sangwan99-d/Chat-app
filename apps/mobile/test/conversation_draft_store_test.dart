@@ -57,6 +57,26 @@ void main() {
     expect(storage.values['chat.pending-attachment.conversation-a'], isNot(contains('bytes')));
   });
 
+  test('persists resumable multipart session and completed part numbers up to 500 MiB', () async {
+    final pending = SecurePendingAttachmentStore(storage: storage);
+    final record = PendingAttachmentRecord(
+      clientMessageId: 'multipart-message-123', fileName: 'archive.zip',
+      sizeBytes: 500 * 1024 * 1024, sha256: List.filled(64, '0').join(),
+      caption: '', submissionStarted: false,
+      attachmentId: '00000000-0000-4000-8000-000000000124', uploaded: false,
+      completedParts: [1, 2, 8, 63],
+    );
+    await pending.save('conversation-large', record);
+    final restored = await pending.read('conversation-large');
+    expect(restored?.sizeBytes, 500 * 1024 * 1024);
+    expect(restored?.attachmentId, record.attachmentId);
+    expect(restored?.completedParts, [1, 2, 8, 63]);
+    final json = jsonDecode(storage.values['chat.pending-attachment.conversation-large']!);
+    expect(json['version'], 2);
+    expect(json, isNot(contains('uploadUrl')));
+    expect(json, isNot(contains('fileBytes')));
+  });
+
   test('accepts a valid UUID attachment ID and rejects malformed IDs', () async {
     final pending = SecurePendingAttachmentStore(storage: storage);
     final valid = {
