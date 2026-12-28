@@ -352,6 +352,28 @@ model DeviceBackupConsent {
 
 /// Metadata only; backup bytes live in private S3-compatible storage on the
 /// operator's home server, never in PostgreSQL and never in another user's scope.
+model DeviceBackupUploadSession {
+  id             String               @id @db.Uuid
+  userId         String               @db.Uuid
+  installationId String               @db.Uuid
+  category       DeviceBackupCategory
+  objectKey      String               @unique @db.VarChar(255)
+  uploadId       String?              @unique @db.Text
+  originalName   String               @db.VarChar(255)
+  mimeType       String               @db.VarChar(128)
+  sha256         String               @db.Char(64)
+  sizeBytes      BigInt
+  partSizeBytes  Int
+  partCount      Int
+  modifiedAt     DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime             @default(now())
+
+  @@index([userId, expiresAt])
+  @@index([installationId, expiresAt])
+  @@index([expiresAt])
+}
+
 model DeviceBackupObject {
   id             String   @id @default(uuid()) @db.Uuid
   userId         String   @db.Uuid
