@@ -625,6 +625,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     final attachmentId = _pendingAttachmentId ??
         _pendingAttachmentReservation?['attachmentId'] as String?;
     final canDelete = !_pendingAttachmentSubmissionStarted;
+    final wasUploaded = _pendingAttachmentUploaded;
     _pendingAttachmentFile = null;
     _pendingAttachmentReservation = null;
     _pendingAttachmentClientMessageId = null;
@@ -638,7 +639,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     _savedPendingAttachment = null;
     if (canDelete && attachmentId != null) {
       try {
-        if (_pendingAttachmentUploaded) {
+        if (wasUploaded) {
           await widget.api.deleteAttachment(
             conversationId: _conversationId, attachmentId: attachmentId,
           );
