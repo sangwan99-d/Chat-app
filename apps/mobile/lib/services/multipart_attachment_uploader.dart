@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' as math;
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -134,7 +134,9 @@ class MultipartAttachmentUploader {
         digestInput.add(incoming);
         var offset = 0;
         while (offset < incoming.length) {
-          final take = math.min(partSize - buffer.length, incoming.length - offset);
+          final available = partSize - buffer.length;
+          final remaining = incoming.length - offset;
+          final take = available < remaining ? available : remaining;
           buffer.addAll(incoming.getRange(offset, offset + take));
           offset += take;
           if (buffer.length == partSize) await flushPart();
