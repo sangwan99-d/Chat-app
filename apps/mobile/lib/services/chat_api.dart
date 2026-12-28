@@ -661,6 +661,7 @@ class ChatApi {
     await _request('DELETE', '/backups/consent');
   }
 
+
   Future<Map<String, dynamic>> createDeviceBackupMultipartUpload({
     required String category, required int sizeBytes, required String sha256Hex,
     required DateTime modifiedAt, required String fileName,
@@ -839,11 +840,13 @@ class ChatApi {
       '/conversations/${Uri.encodeComponent(conversationId)}/attachments/multipart/${Uri.encodeComponent(attachmentId)}');
   }
 
+
   Future<String> attachmentDownloadUrl({
     required String conversationId, required String attachmentId,
   }) async {
     final result = await _request('POST',
-      '/conversations/${Uri.encodeComponent(conversationId)}/attachments/${Uri.encodeComponent(attachmentId)}/download');
+      '/conversations/' + Uri.encodeComponent(conversationId) +
+      '/attachments/' + Uri.encodeComponent(attachmentId) + '/download');
     final url = result['downloadUrl'];
     final uri = url is String ? Uri.tryParse(url) : null;
     if (uri == null || !_isAllowedAttachmentUrl(uri)) {
@@ -1215,13 +1218,13 @@ class ChatApi {
   }
 
   Future<Map<String, dynamic>> deviceBackupMultipartParts(String sessionId) =>
-      _request('POST', '/backups/multipart/${Uri.encodeComponent(sessionId)}/parts');
+      _request('POST', '/backups/multipart/' + Uri.encodeComponent(sessionId) + '/parts');
 
   Future<Map<String, dynamic>> completeDeviceBackupMultipartUpload(String sessionId) =>
-      _request('POST', '/backups/multipart/${Uri.encodeComponent(sessionId)}/complete');
+      _request('POST', '/backups/multipart/' + Uri.encodeComponent(sessionId) + '/complete');
 
   Future<void> abortDeviceBackupMultipartUpload(String sessionId) async {
-    await _request('DELETE', '/backups/multipart/${Uri.encodeComponent(sessionId)}');
+    await _request('DELETE', '/backups/multipart/' + Uri.encodeComponent(sessionId));
   }
 
   Future<void> putDeviceBackupMultipartPart({
@@ -1235,7 +1238,9 @@ class ChatApi {
       throw const ChatApiException('The backup upload URL is not HTTPS or a local development URL.');
     }
     try {
-      final request = http.Request('PUT', uri)..followRedirects = false..bodyBytes = bytes;
+      final request = http.Request('PUT', uri)
+        ..followRedirects = false
+        ..bodyBytes = bytes;
       final response = await _client.send(request).timeout(const Duration(minutes: 3));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ChatApiException('Backup part upload failed (${response.statusCode}).',
