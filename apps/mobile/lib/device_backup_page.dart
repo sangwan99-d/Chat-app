@@ -13,7 +13,6 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
   late Future<Map<String, dynamic>> _status;
   bool _busy = false;
   String? _message;
-  final _service = DeviceBackupService;
 
   @override
   void initState() {
@@ -107,7 +106,7 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
                 : 'After you grant Android permissions, Chat automatically scans supported accessible folders. No individual file selection is required.'),
               const SizedBox(height: 16),
               if (quota > 0) ...[
-                LinearProgressIndicator(value: (used / quota).clamp(0.0, 1.0)),
+                LinearProgressIndicator(value: (used / quota).clamp(0.0, 1.0).toDouble()),
                 const SizedBox(height: 8),
                 Text('${(used / (1024 * 1024)).toStringAsFixed(1)} MiB of ${(quota / (1024 * 1024)).toStringAsFixed(0)} MiB used'),
               ],

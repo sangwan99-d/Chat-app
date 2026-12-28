@@ -40,11 +40,17 @@ class DeviceBackupService {
     if (!Platform.isAndroid) return {'status': 'unsupported_platform', 'uploaded': 0, 'skipped': 0};
     final status = await api.deviceBackupStatus();
     if (status['enabled'] != true) return {'status': 'disabled', 'uploaded': 0, 'skipped': 0};
-    if (!await Permission.manageExternalStorage.isGranted) {
-      // A user can revoke Android special access in Settings at any time.
-      return {'status': 'permission_revoked', 'uploaded': 0, 'skipped': 0};
-    }
     final scopes = (status['scopes'] as List? ?? const []).whereType<String>().toSet();
+    final allFiles = await Permission.manageExternalStorage.isGranted;
+    if (!allFiles) {
+      // Media permissions can remain available even if the user revokes the
+      // special all-files setting. Restrict the scan to the granted media scopes.
+      if (!await Permission.photos.isGranted) scopes.remove('PHOTO');
+      if (!await Permission.videos.isGranted) scopes.remove('VIDEO');
+      if (!await Permission.audio.isGranted) scopes.remove('AUDIO');
+      scopes.removeAll({'DOCUMENT', 'OTHER'});
+    }
+    if (scopes.isEmpty) return {'status': 'permission_revoked', 'uploaded': 0, 'skipped': 0};
     return _scanAndUpload(scopes);
   }
 
