@@ -302,15 +302,19 @@ export class AttachmentsService {
 
   @Cron(CronExpression.EVERY_10_MINUTES)
   async purgeExpiredMultipartSessions(): Promise<void> {
-    const expired = await this.prisma.$queryRaw<Array<{ id: string; objectKey: string; uploadId: string }>>`
+    const expired = await this.prisma.$queryRaw<Array<{ id: string; objectKey: string; uploadId: string | null }>>`
       SELECT "id", "objectKey", "uploadId" FROM "AttachmentUploadSession"
-      WHERE "expiresAt" <= NOW() AND "uploadId" IS NOT NULL
+      WHERE "expiresAt" <= NOW()
       ORDER BY "expiresAt" ASC LIMIT 100`;
     for (const item of expired) {
       try {
-        await this.s3.send(new AbortMultipartUploadCommand({
-          Bucket: this.bucket, Key: item.objectKey, UploadId: item.uploadId,
-        }));
+        if (item.uploadId) {
+          await this.s3.send(new AbortMultipartUploadCommand({
+            Bucket: this.bucket, Key: item.objectKey, UploadId: item.uploadId,
+          }));
+        }
+        // Null upload IDs are reservations left by a crash before S3 returned
+        // its multipart ID; there is no remote session to abort.
         await this.prisma.$executeRaw`DELETE FROM "AttachmentUploadSession" WHERE "id" = ${item.id}::uuid`;
       } catch {
         // Keep the reservation so quota remains charged and a later sweep retries.
