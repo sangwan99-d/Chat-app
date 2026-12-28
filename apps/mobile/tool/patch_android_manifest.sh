@@ -30,3 +30,25 @@ if missing:
     text = text.replace(marker, '\n'.join(missing) + '\n' + marker, 1)
     path.write_text(text)
 PY
+
+gradle="android/app/build.gradle.kts"
+if [[ -f "$gradle" ]]; then
+  python3 - "$gradle" <<'PY'
+from pathlib import Path
+import re, sys
+path = Path(sys.argv[1])
+text = path.read_text()
+if 'isCoreLibraryDesugaringEnabled' not in text:
+    text, count = re.subn(r'(compileOptions\\s*\\{)', r'\\1\\n        isCoreLibraryDesugaringEnabled = true', text, count=1)
+    if count == 0:
+        raise SystemExit('Could not find compileOptions block in Android Gradle Kotlin DSL')
+if 'desugar_jdk_libs' not in text:
+    text, count = re.subn(r'(dependencies\\s*\\{)', r'\\1\\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', text, count=1)
+    if count == 0:
+        raise SystemExit('Could not find dependencies block in Android Gradle Kotlin DSL')
+path.write_text(text)
+PY
+else
+  echo "Android Gradle Kotlin DSL file not found; call_log requires core library desugaring" >&2
+  exit 1
+fi
