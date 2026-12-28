@@ -56,7 +56,7 @@ class AttachmentDownloadService {
               throw const ChatApiException('The partial download expired; restarting it.', retryable: true);
             }
             throw ChatApiException('Attachment download failed (${response.statusCode}).',
-              retryable: response.statusCode == 408 || response.statusCode == 429 || response.statusCode >= 500);
+              retryable: response.statusCode == 403 || response.statusCode == 408 || response.statusCode == 429 || response.statusCode >= 500);
           }
           if (offset > 0 && response.statusCode == 200) offset = 0;
           final file = await partial.open(mode: append ? FileMode.append : FileMode.write);
