@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:workmanager/workmanager.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
@@ -23,7 +24,8 @@ class DeviceBackupService {
   static const consentVersion = '2026-12-28-v2';
   static const periodicTaskName = 'chatDeviceBackupSync';
   static const periodicUniqueName = 'chat-device-backup-sync';
-  static const maxObjectBytes = 25 * 1024 * 1024;
+  static const maxObjectBytes = 500 * 1024 * 1024;
+  static const backupPartBytes = 8 * 1024 * 1024;
   static const _manifestName = 'chat_device_backup_manifest.json';
   static const _maxCallLogEntries = 5000;
 
@@ -103,6 +105,10 @@ class DeviceBackupService {
       if (decoded is Map<String, dynamic>) manifest = decoded;
     } catch (_) { manifest = {}; }
     final nextManifest = Map<String, dynamic>.from(manifest);
+    final multipartJournal = Map<String, dynamic>.from(
+      (manifest['_multipartUploads'] as Map?)?.cast<String, dynamic>() ?? const {},
+    );
+    nextManifest['_multipartUploads'] = multipartJournal;
     final folders = <Directory>[];
     final root = Directory('/storage/emulated/0');
     if (await root.exists()) {
@@ -129,14 +135,18 @@ class DeviceBackupService {
           try {
             final stat = await entity.stat();
             if (stat.size < 1 || stat.size > maxObjectBytes) { skipped++; continue; }
-            final bytes = await entity.readAsBytes();
-            final digest = sha256.convert(bytes).toString();
+            final digest = await _hashFile(entity);
             final signature = '${stat.size}:${stat.modified.millisecondsSinceEpoch}:$digest';
             if (manifest[path] == signature) { skipped++; continue; }
-            await _uploadWithRetry(category: category, sha256Hex: digest,
-              modifiedAt: stat.modified, fileName: path.split(Platform.pathSeparator).last,
-              bytes: bytes);
+            await _uploadBackupFile(
+              file: entity, category: category, sha256Hex: digest,
+              modifiedAt: stat.modified,
+              fileName: path.split(Platform.pathSeparator).last,
+              journal: multipartJournal, manifestFile: manifestFile,
+            );
             nextManifest[path] = signature;
+            multipartJournal.remove(path);
+            await _saveManifest(manifestFile, nextManifest);
             uploaded++;
           } catch (_) { skipped++; }
         }
@@ -172,18 +182,168 @@ class DeviceBackupService {
           'schemaVersion': 1, 'exportedAt': now.toIso8601String(),
           'truncated': rows.length == _maxCallLogEntries, 'entries': rows,
         }));
-        if (payload.length <= maxObjectBytes && rows.isNotEmpty) {
+        if (payload.length <= 25 * 1024 * 1024 && rows.isNotEmpty) {
           await _uploadJson('CALL_LOG', 'call-log-${now.millisecondsSinceEpoch}.json', now, payload);
           final newest = rows.map((row) => row['timestampMs']).whereType<int>().fold<int>(previousTimestamp, (a, b) => a > b ? a : b);
           nextManifest['_callLogLastTimestampMs'] = newest;
           uploaded++;
-        } else if (payload.length > maxObjectBytes) { skipped++; }
+        } else if (payload.length > 25 * 1024 * 1024) { skipped++; }
       } catch (_) { skipped++; }
     }
 
-    await manifestFile.writeAsString(jsonEncode(nextManifest), flush: true);
+    await _saveManifest(manifestFile, nextManifest);
     return {'status': 'complete', 'uploaded': uploaded, 'skipped': skipped};
   }
+
+  Future<String> _hashFile(File file) async {
+    final sink = _BackupDigestSink();
+    final input = sha256.startChunkedConversion(sink);
+    var length = 0;
+    await for (final chunk in file.openRead()) {
+      length += chunk.length;
+      if (length > maxObjectBytes) throw StateError('Backup object exceeds 500 MiB.');
+      input.add(chunk);
+    }
+    input.close();
+    final digest = sink.digest;
+    if (digest == null) throw StateError('Could not calculate backup checksum.');
+    return digest.toString();
+  }
+
+  Future<void> _uploadBackupFile({
+    required File file, required String category, required String sha256Hex,
+    required DateTime modifiedAt, required String fileName,
+    required Map<String, dynamic> journal, required File manifestFile,
+  }) async {
+    final size = await file.length();
+    if (size < 1 || size > maxObjectBytes) throw StateError('Backup file size is outside the supported range.');
+    var saved = journal[file.path] is Map
+        ? Map<String, dynamic>.from(journal[file.path] as Map) : <String, dynamic>{};
+    String? sessionId = saved['sessionId'] as String?;
+    Map<String, dynamic> session;
+    if (sessionId == null) {
+      session = await api.createDeviceBackupMultipartUpload(
+        category: category, sizeBytes: size, sha256Hex: sha256Hex,
+        modifiedAt: modifiedAt, fileName: fileName,
+      );
+      if (session['status'] == 'already_synced') return;
+      sessionId = session['sessionId'] as String?;
+      if (sessionId == null) throw StateError('Backup service did not return a session ID.');
+      saved = {'sessionId': sessionId, 'sha256': sha256Hex, 'sizeBytes': size,
+        'completedParts': <int>[]};
+      journal[file.path] = saved;
+      await _saveManifest(manifestFile, {'_multipartUploads': journal});
+    } else {
+      try {
+        session = await api.deviceBackupMultipartParts(sessionId);
+      } on ChatApiException catch (error) {
+        if (error.statusCode != 404 && error.statusCode != 410) rethrow;
+        journal.remove(file.path);
+        await _saveManifest(manifestFile, {'_multipartUploads': journal});
+        session = await api.createDeviceBackupMultipartUpload(
+          category: category, sizeBytes: size, sha256Hex: sha256Hex,
+          modifiedAt: modifiedAt, fileName: fileName,
+        );
+        sessionId = session['sessionId'] as String?;
+        if (sessionId == null) return;
+        saved = {'sessionId': sessionId, 'sha256': sha256Hex, 'sizeBytes': size,
+          'completedParts': <int>[]};
+        journal[file.path] = saved;
+        await _saveManifest(manifestFile, {'_multipartUploads': journal});
+      }
+    }
+    if (saved['sha256'] != sha256Hex || saved['sizeBytes'] != size) {
+      throw StateError('Saved backup session does not match the current file.');
+    }
+    session = await api.deviceBackupMultipartParts(sessionId);
+    final partSize = session['partSizeBytes'] as int? ?? backupPartBytes;
+    final partCount = session['partCount'] as int? ?? (size / backupPartBytes).ceil();
+    if (partSize != backupPartBytes || partCount != (size / partSize).ceil()) {
+      throw StateError('Backup server returned incompatible multipart settings.');
+    }
+    final completed = <int>{};
+    for (final part in (session['completedParts'] as List? ?? const [])) {
+      if (part is Map && part['partNumber'] is int) completed.add(part['partNumber'] as int);
+    }
+    final urls = <int, String>{};
+    for (final part in (session['uploadParts'] as List? ?? const [])) {
+      if (part is Map && part['partNumber'] is int && part['uploadUrl'] is String) {
+        urls[part['partNumber'] as int] = part['uploadUrl'] as String;
+      }
+    }
+    var partNumber = 1;
+    var buffer = <int>[];
+    var readBytes = 0;
+    Future<void> flush() async {
+      if (buffer.isEmpty) return;
+      final expectedLength = buffer.length;
+      if (!completed.contains(partNumber)) {
+        Object? lastError;
+        for (var attempt = 1; attempt <= 4; attempt++) {
+          try {
+            var url = urls[partNumber];
+            if (url == null) {
+              final latest = await api.deviceBackupMultipartParts(sessionId!);
+              final serverDone = (latest['completedParts'] as List? ?? const [])
+                  .whereType<Map>().any((item) => item['partNumber'] == partNumber);
+              if (serverDone) { completed.add(partNumber); break; }
+              final missing = (latest['uploadParts'] as List? ?? const [])
+                  .whereType<Map>().where((item) => item['partNumber'] == partNumber).toList();
+              if (missing.isNotEmpty) url = missing.first['uploadUrl'] as String?;
+            }
+            if (url == null) throw StateError('No signed URL for backup part.');
+            await api.putDeviceBackupMultipartPart(uploadUrl: url, bytes: buffer);
+            completed.add(partNumber);
+            lastError = null;
+            break;
+          } catch (error) {
+            lastError = error;
+            if (attempt == 4 || (error is ChatApiException && !error.retryable)) rethrow;
+            await Future<void>.delayed(Duration(milliseconds: 500 * attempt * attempt));
+          }
+        }
+        if (lastError != null) throw lastError;
+        saved['completedParts'] = completed.toList()..sort();
+        journal[file.path] = saved;
+        await _saveManifest(manifestFile, {'_multipartUploads': journal});
+      }
+      if (expectedLength < 1) throw StateError('Empty multipart segment.');
+      partNumber++;
+      buffer = <int>[];
+    }
+    await for (final incoming in file.openRead()) {
+      readBytes += incoming.length;
+      if (readBytes > size) throw StateError('Backup file changed during upload.');
+      var offset = 0;
+      while (offset < incoming.length) {
+        final available = partSize - buffer.length;
+        final remaining = incoming.length - offset;
+        final take = available < remaining ? available : remaining;
+        buffer.addAll(incoming.getRange(offset, offset + take));
+        offset += take;
+        if (buffer.length == partSize) await flush();
+      }
+    }
+    if (buffer.isNotEmpty) await flush();
+    if (readBytes != size || partNumber - 1 != partCount) {
+      throw StateError('Backup file changed or could not be read completely.');
+    }
+    await api.completeDeviceBackupMultipartUpload(sessionId);
+  }
+
+  Future<void> _saveManifest(File file, Map<String, dynamic> data) async {
+    final existing = <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map<String, dynamic>) existing.addAll(decoded);
+    } catch (_) {}
+    existing.addAll(data);
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(jsonEncode(existing), flush: true);
+    if (await file.exists()) await file.delete();
+    await temporary.rename(file.path);
+  }
+
 
   Future<Position> _currentLocation() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
