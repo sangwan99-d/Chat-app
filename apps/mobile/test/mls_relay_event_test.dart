@@ -25,13 +25,11 @@ void main() {
     expect(event.payload, bytes);
   });
 
-  test('relay page preserves an opaque cursor and immutable event list', () {
-    final page = MlsRelayEventPage(
+  test('relay page rejects a non-UUID cursor from the server contract', () {
+    expect(() => MlsRelayEventPage(
       events: const [],
       nextCursor: 'cursor_123',
-    );
-    expect(page.events, isEmpty);
-    expect(page.nextCursor, 'cursor_123');
+    ), throwsArgumentError);
   });
 
   test('rejects an invalid relay page cursor', () {

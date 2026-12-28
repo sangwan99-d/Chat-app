@@ -226,7 +226,7 @@ void main() {
       expect(request.method, 'PATCH');
       expect(request.url.path, '/api/v1/conversations/conversation-1/preferences');
       expect(request.headers['authorization'], 'Bearer access-token');
-      expect(jsonDecode(request.body), {'archived': true, 'mutedUntil': '2026-12-06T20:00:00.000Z'});
+      expect(jsonDecode(request.body), {'archived': true, 'pinned': true, 'mutedUntil': '2026-12-06T20:00:00.000Z'});
       return jsonResponse(200, {'preferences': {'archived': true, 'pinned': true, 'mutedUntil': '2026-12-06T20:00:00.000Z'}});
     });
     final api = ChatApi(client: client, tokenStore: store, baseUrl: 'https://chat.example/api/v1');
