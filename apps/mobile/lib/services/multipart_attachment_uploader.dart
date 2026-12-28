@@ -1,11 +1,18 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 
 import 'chat_api.dart';
+
+class _DigestCollector implements Sink<Digest> {
+  Digest? digest;
+  @override
+  void add(Digest value) => digest = value;
+  @override
+  void close() {}
+}
 
 /// Streams a picked file into bounded S3 multipart chunks. The durable source
 /// is the picker stream, while S3 ListParts is authoritative after restarts.
@@ -63,9 +70,6 @@ class MultipartAttachmentUploader {
     }
 
     final activeSessionId = sessionId;
-    if (activeSessionId == null) {
-      throw const ChatApiException('The multipart upload session could not be restored.');
-    }
 
     // Fetch all current part URLs once. URLs are refreshed individually on retry.
     if (!session.containsKey('uploadParts')) {
@@ -97,7 +101,7 @@ class MultipartAttachmentUploader {
       }
     }
 
-    final digestSink = AccumulatorSink<Digest>();
+    final digestSink = _DigestCollector();
     final digestInput = sha256.startChunkedConversion(digestSink);
     var totalBytes = 0;
     var transferredBytes = 0;
@@ -147,7 +151,8 @@ class MultipartAttachmentUploader {
       if (totalBytes != file.size || partNumber - 1 != partCount) {
         throw const ChatApiException('The selected file could not be read completely.');
       }
-      final digest = digestSink.events.single.toString();
+      final digest = digestSink.digest?.toString();
+      if (digest == null) throw const ChatApiException('Could not calculate the file fingerprint.');
       if (expectedSha256 != null && expectedSha256 != List.filled(64, '0').join() &&
           expectedSha256 != digest) {
         await api.abortMultipartAttachmentUpload(
@@ -175,7 +180,7 @@ class MultipartAttachmentUploader {
     if (stream == null) {
       throw const ChatApiException('The selected file cannot be streamed on this device.');
     }
-    final sink = AccumulatorSink<Digest>();
+    final sink = _DigestCollector();
     final input = sha256.startChunkedConversion(sink);
     var size = 0;
     await for (final chunk in stream) {
@@ -189,7 +194,9 @@ class MultipartAttachmentUploader {
     if (size != file.size) {
       throw const ChatApiException('The selected file could not be read completely.');
     }
-    return sink.events.single.toString();
+    final digest = sink.digest;
+    if (digest == null) throw const ChatApiException('Could not calculate the file fingerprint.');
+    return digest.toString();
   }
 
   Future<void> _uploadPart({
