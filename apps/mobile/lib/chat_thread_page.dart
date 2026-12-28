@@ -695,6 +695,20 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           _pendingAttachmentCaption = content;
         }
         await _persistPendingAttachment(file);
+        if (_pendingAttachmentUploaded) {
+          final selectedDigest = await _attachmentUploader.fingerprint(file);
+          if (_pendingAttachmentSha256 != selectedDigest) {
+            final staleId = _pendingAttachmentId;
+            if (staleId != null) {
+              await widget.api.deleteAttachment(
+                conversationId: _conversationId, attachmentId: staleId,
+              );
+            }
+            throw const ChatApiException(
+              'The selected file does not match the completed upload. Its old attachment was discarded; select the intended file again.',
+            );
+          }
+        }
         if (!_pendingAttachmentUploaded) {
           final digest = await _attachmentUploader.upload(
             api: widget.api,
