@@ -275,7 +275,7 @@ export class DeviceBackupsService {
     const completedParts = (listed.Parts ?? []).filter((part) => part.PartNumber && part.ETag)
       .map((part) => ({ partNumber: part.PartNumber!, etag: part.ETag!, sizeBytes: part.Size ?? 0 }));
     const completed = new Set(completedParts.map((part) => part.partNumber));
-    const uploadParts = [];
+    const uploadParts: Array<{ partNumber: number; uploadUrl: string; headers: Record<string, string> }> = [];
     for (let partNumber = 1; partNumber <= session.partCount; partNumber++) {
       if (completed.has(partNumber)) continue;
       const command = new UploadPartCommand({
