@@ -62,6 +62,17 @@ export class DeviceBackupsService {
       where: { userId, installationId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    const sessions = await this.prisma.deviceBackupUploadSession.findMany({
+      where: { userId, installationId }, select: { id: true, objectKey: true, uploadId: true },
+    });
+    for (const session of sessions) {
+      if (session.uploadId) await this.storage.send(new AbortMultipartUploadCommand({
+        Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId,
+      })).catch(() => undefined);
+    }
+    if (sessions.length) await this.prisma.deviceBackupUploadSession.deleteMany({
+      where: { userId, installationId },
+    });
     return { status: result.count ? 'revoked' as const : 'already_disabled' as const };
   }
 
