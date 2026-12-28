@@ -184,7 +184,7 @@ describe('MlsKeyPackagesService', () => {
 
   it('claims an unexpired package once and returns opaque bytes', async () => {
     prisma.user.findUnique.mockResolvedValue({ id: 'peer-user' });
-    tx.mlsKeyPackage.findFirst.mockResolvedValue({
+    tx.mlsKeyPackage.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
       id: 'package-1',
       deviceId: 'peer-device',
       packageHash: packageHash('opaque-public-package'),
@@ -209,7 +209,7 @@ describe('MlsKeyPackagesService', () => {
 
   it('does not consume a KeyPackage if its device or installation cannot be locked active', async () => {
     prisma.user.findUnique.mockResolvedValue({ id: 'peer-user' });
-    tx.mlsKeyPackage.findFirst.mockResolvedValue({
+    tx.mlsKeyPackage.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
       id: 'package-1',
       deviceId: 'peer-device',
       packageHash: packageHash('opaque-public-package'),
@@ -223,7 +223,7 @@ describe('MlsKeyPackagesService', () => {
 
   it('rejects a package already claimed concurrently', async () => {
     prisma.user.findUnique.mockResolvedValue({ id: 'peer-user' });
-    tx.mlsKeyPackage.findFirst.mockResolvedValue({
+    tx.mlsKeyPackage.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
       id: 'package-1',
       deviceId: 'peer-device',
       packageHash: packageHash('package'),
@@ -286,12 +286,12 @@ describe('MlsKeyPackagesService', () => {
       deviceId: 'peer-device',
       packageHash: packageHash('opaque-public-package'),
       serializedPackage: Buffer.from('opaque-public-package'),
-      device: { userId: 'peer-user' },
+      device: { userId: 'peer-user', revokedAt: null, installation: { revokedAt: null } },
     });
     const result = await service.claimForUser('peer', 'requester-1', 'claim_token_01');
     expect(result.packageId).toBe('package-1');
     expect(result.keyPackage).toBe(Buffer.from('opaque-public-package').toString('base64'));
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.$transaction).toHaveBeenCalled();
   });
 
 

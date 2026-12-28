@@ -34,7 +34,7 @@ describe('AuthService refresh and logout', () => {
     config = { get: jest.fn().mockReturnValue('s'.repeat(48)) };
     transactionClient = undefined;
     prisma.$transaction.mockImplementation((callback: (tx: any) => unknown) => {
-      transactionClient = {
+      const tx = {
         $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]),
         clientInstallation: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
         refreshSession: {
@@ -42,7 +42,8 @@ describe('AuthService refresh and logout', () => {
           create: prisma.refreshSession.create,
         },
       };
-      return callback(transactionClient);
+      transactionClient ??= tx;
+      return callback(tx);
     });
     service = new AuthService(prisma, jwt, config);
   });
@@ -127,7 +128,10 @@ describe('AuthService refresh and logout', () => {
     });
 
     await expect(service.refresh('r'.repeat(64))).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(prisma.refreshSession.updateMany).not.toHaveBeenCalled();
+    expect(prisma.refreshSession.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', familyId: 'family-1', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(transactionClient.$queryRaw).toHaveBeenCalled();
   });
