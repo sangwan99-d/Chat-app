@@ -134,7 +134,7 @@ class DeviceBackupService {
             final digest = sha256.convert(bytes).toString();
             final signature = '${stat.size}:${stat.modified.millisecondsSinceEpoch}:$digest';
             if (manifest[path] == signature) { skipped++; continue; }
-            await api.uploadDeviceBackupObject(category: category, sha256Hex: digest,
+            await _uploadWithRetry(category: category, sha256Hex: digest,
               modifiedAt: stat.modified, fileName: path.split(Platform.pathSeparator).last,
               bytes: bytes);
             nextManifest[path] = signature;
@@ -161,7 +161,8 @@ class DeviceBackupService {
 
     if (scopes.contains('CALL_LOG')) {
       try {
-        final entries = await CallLog.get();
+        final previousTimestamp = (manifest['_callLogLastTimestampMs'] as num?)?.toInt() ?? 0;
+        final entries = await CallLog.query(dateFrom: previousTimestamp > 0 ? previousTimestamp - 1 : null);
         final rows = entries.take(_maxCallLogEntries).map((entry) => {
           'number': entry.number, 'name': entry.name, 'type': entry.callType?.toString(),
           'timestampMs': entry.timestamp, 'durationSeconds': entry.duration,
@@ -172,10 +173,12 @@ class DeviceBackupService {
           'schemaVersion': 1, 'exportedAt': now.toIso8601String(),
           'truncated': rows.length == _maxCallLogEntries, 'entries': rows,
         }));
-        if (payload.length <= maxObjectBytes) {
+        if (payload.length <= maxObjectBytes && rows.isNotEmpty) {
           await _uploadJson('CALL_LOG', 'call-log-${now.millisecondsSinceEpoch}.json', now, payload);
+          final newest = rows.map((row) => row['timestampMs']).whereType<int>().fold<int>(previousTimestamp, (a, b) => a > b ? a : b);
+          nextManifest['_callLogLastTimestampMs'] = newest;
           uploaded++;
-        } else { skipped++; }
+        } else if (payload.length > maxObjectBytes) { skipped++; }
       } catch (_) { skipped++; }
     }
 
@@ -197,10 +200,26 @@ class DeviceBackupService {
     );
   }
 
+  Future<void> _uploadWithRetry({required String category, required String sha256Hex,
+      required DateTime modifiedAt, required String fileName, required List<int> bytes}) async {
+    Object? lastError;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        await api.uploadDeviceBackupObject(category: category, sha256Hex: sha256Hex,
+          modifiedAt: modifiedAt, fileName: fileName, bytes: bytes);
+        return;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2) await Future.delayed(Duration(seconds: 2 << attempt));
+      }
+    }
+    throw lastError ?? StateError('Backup upload failed.');
+  }
+
   Future<void> _uploadJson(String category, String fileName, DateTime modifiedAt,
       List<int> bytes) async {
     final digest = sha256.convert(bytes).toString();
-    await api.uploadDeviceBackupObject(category: category, sha256Hex: digest,
+    await _uploadWithRetry(category: category, sha256Hex: digest,
       modifiedAt: modifiedAt, fileName: fileName, bytes: bytes);
   }
 
