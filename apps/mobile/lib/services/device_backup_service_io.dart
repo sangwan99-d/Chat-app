@@ -263,7 +263,6 @@ class DeviceBackupService {
       throw StateError('Saved backup session does not match the current file.');
     }
     final activeSessionId = sessionId;
-    if (activeSessionId == null) throw StateError('Backup upload session could not be restored.');
     session = await api.deviceBackupMultipartParts(activeSessionId);
     final partSize = session['partSizeBytes'] as int? ?? backupPartBytes;
     final partCount = session['partCount'] as int? ?? (size / backupPartBytes).ceil();
