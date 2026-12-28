@@ -492,7 +492,7 @@ export class DevicesService {
         .map((device) => ({
           id: device.id,
           deviceLabel: device.deviceLabel,
-          identityKeyFingerprint: identityKeyFingerprint: device.identityKey == null
+          identityKeyFingerprint: device.identityKey == null
             ? null
             : this.identityKeyFingerprint(device.identityKey),
           revokedAt: device.revokedAt,

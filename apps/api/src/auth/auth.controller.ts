@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, HttpException, HttpStatus, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Post, Req, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { RedisService } from '../redis/redis.service';
 import { AuthService } from './auth.service';
@@ -37,7 +37,7 @@ export class AuthController {
         throw new HttpException('Too many login attempts; try again later', HttpStatus.TOO_MANY_REQUESTS);
       }
     } catch (error) {
-      if (error instanceof TooManyRequestsException) throw error;
+      if (error instanceof HttpException && error.getStatus() === HttpStatus.TOO_MANY_REQUESTS) throw error;
       throw new ServiceUnavailableException('Login protection is temporarily unavailable');
     }
     return this.auth.login(dto);

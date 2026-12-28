@@ -537,16 +537,16 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       _selectedAttachment?.bytes?.fillRange(0, _selectedAttachment!.bytes!.length, 0);
       if (matches) {
         _pendingAttachmentFile = file;
-        _pendingAttachmentClientMessageId = saved!.clientMessageId;
-        _pendingAttachmentCaption = saved!.caption;
-        _pendingAttachmentSubmissionStarted = saved!.submissionStarted;
-        _pendingAttachmentUploaded = saved!.uploaded;
-        _pendingAttachmentId = saved!.attachmentId;
-        _pendingAttachmentSha256 = saved!.sha256;
-        _pendingAttachmentReservation = saved!.uploaded && saved.attachmentId != null
+        _pendingAttachmentClientMessageId = saved.clientMessageId;
+        _pendingAttachmentCaption = saved.caption;
+        _pendingAttachmentSubmissionStarted = saved.submissionStarted;
+        _pendingAttachmentUploaded = saved.uploaded;
+        _pendingAttachmentId = saved.attachmentId;
+        _pendingAttachmentSha256 = saved.sha256;
+        _pendingAttachmentReservation = saved.uploaded && saved.attachmentId != null
             ? {'attachmentId': saved.attachmentId} : null;
         _draftBusy = true;
-        _draftController.text = saved!.caption;
+        _draftController.text = saved.caption;
         _draftBusy = false;
       }
       setState(() => _selectedAttachment = file);
@@ -930,7 +930,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         await WidgetsBinding.instance.endOfFrame;
       }
     }
-    if (key == null || key.currentContext == null) {
+    if (key == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('That message is outside the loaded history window.')));
       return;

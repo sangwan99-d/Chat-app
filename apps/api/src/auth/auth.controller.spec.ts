@@ -54,7 +54,7 @@ describe('AuthController authentication abuse protection', () => {
   it('rejects a blocked login before password verification', async () => {
     redis.allowAuthLogin.mockResolvedValue(false);
     await expect(controller.login({ identifier: 'chat_user' } as never, request()))
-      .rejects.toBeInstanceOf(TooManyRequestsException);
+      .rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
     expect(auth.login).not.toHaveBeenCalled();
   });
 

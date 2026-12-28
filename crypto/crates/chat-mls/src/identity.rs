@@ -70,9 +70,12 @@ pub fn validate_key_package_bytes(bytes: &[u8]) -> Result<(), IdentityError> {
     if bytes.is_empty() || bytes.len() > MAX_KEY_PACKAGE_BYTES {
         return Err(IdentityError::InvalidKeyPackageSize);
     }
-    KeyPackage::tls_deserialize_exact(bytes)
-        .map(|_| ())
+    MlsMessageIn::tls_deserialize_exact(bytes)
         .map_err(|_| IdentityError::InvalidKeyPackageEncoding)
+        .and_then(|message| match message.extract() {
+            MlsMessageBodyIn::KeyPackage(_) => Ok(()),
+            _ => Err(IdentityError::InvalidKeyPackageEncoding),
+        })
 }
 
 /// Builds a one-time-use KeyPackage for the shared application ciphersuite.
