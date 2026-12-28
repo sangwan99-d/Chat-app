@@ -3,6 +3,7 @@ import {
   Injectable, NotFoundException, ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron } from '@nestjs/schedule';
 import { AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand, DeleteObjectCommand, HeadObjectCommand, ListPartsCommand, PutObjectCommand, S3Client, UploadPartCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash, randomUUID } from 'node:crypto';
@@ -136,11 +137,30 @@ export class DeviceBackupsService {
     return { status: 'deleted' as const, id: object.id };
   }
 
+  @Cron('0 */10 * * * *')
+  async cleanupExpiredMultipartSessions() {
+    const expired = await this.prisma.deviceBackupUploadSession.findMany({
+      where: { expiresAt: { lte: new Date() } },
+      take: 100,
+      select: { id: true, objectKey: true, uploadId: true },
+    });
+    for (const session of expired) {
+      if (session.uploadId) {
+        await this.storage.send(new AbortMultipartUploadCommand({
+          Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId,
+        })).catch(() => undefined);
+      }
+      await this.prisma.deviceBackupUploadSession.deleteMany({
+        where: { id: session.id, expiresAt: { lte: new Date() } },
+      });
+    }
+  }
+
   async createMultipartUpload(userId: string, installationId: string, dto: {
     category?: unknown; sizeBytes?: unknown; sha256?: unknown; modifiedAt?: unknown; fileName?: unknown;
   }) {
     this.assertStorageConfigured();
-    if (!Number.isSafeInteger(dto.sizeBytes) || (dto.sizeBytes as number) < 1 ||
+    if (typeof dto.sizeBytes !== 'number' || !Number.isSafeInteger(dto.sizeBytes) || dto.sizeBytes < 1 ||
         (dto.sizeBytes as number) > MAX_MULTIPART_BACKUP_BYTES) {
       throw new BadRequestException('Backup object must be between 1 byte and 500 MiB.');
     }
