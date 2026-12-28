@@ -1278,7 +1278,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                     maxLines: 1, overflow: TextOverflow.ellipsis),
                   Text(_pendingAttachmentUploaded
                       ? 'Upload complete'
-                      : 'Resumable upload · ${_pendingAttachmentCompletedParts.length} parts confirmed · ${(_selectedAttachment!.size / (1024 * 1024)).toStringAsFixed(1)} MiB',
+                      : 'Resumable upload · ${_pendingAttachmentCompletedParts.length} parts confirmed · ${(_uploadTransferredBytes / (1024 * 1024)).toStringAsFixed(1)} / ${(_selectedAttachment!.size / (1024 * 1024)).toStringAsFixed(1)} MiB',
                     style: theme.textTheme.labelSmall),
                 ])),
                 IconButton(
