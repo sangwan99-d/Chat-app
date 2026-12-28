@@ -34,9 +34,10 @@ describe('HealthController', () => {
     jest.useFakeTimers();
     try {
       prisma.$queryRaw.mockReturnValue(new Promise(() => undefined));
-      const pending = controller.readiness();
+      const pending = controller.readiness().then(() => null, (error: unknown) => error);
       await jest.advanceTimersByTimeAsync(3_000);
-      await expect(pending).rejects.toMatchObject({
+      const error = await pending;
+      expect(error).toMatchObject({
         response: {
           status: 'not_ready',
           dependencies: { postgres: 'unavailable', redis: 'ok' },
