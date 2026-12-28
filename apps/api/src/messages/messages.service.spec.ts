@@ -522,7 +522,10 @@ describe('MessagesService', () => {
     });
 
     it('does not display legacy version-one envelopes as plaintext', async () => {
-      prisma.message.findMany.mockResolvedValue([makeMessage('legacy-message', new Date())]);
+      prisma.message.findMany.mockResolvedValue([{
+        ...makeMessage('legacy-message', new Date()),
+        protocolVersion: 1,
+      }]);
       const result = await service.list(userId, conversationId);
       expect(result.messages[0].content).toBe('[Older encrypted message — content unavailable]');
     });

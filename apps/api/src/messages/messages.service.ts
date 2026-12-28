@@ -583,10 +583,12 @@ export class MessagesService {
           const { ciphertext, content, ...metadata } = message;
           return {
             ...metadata,
-            content: message.deletedAt ? '' : content ??
-              (message.protocolVersion === 0
-                ? Buffer.from(ciphertext).toString('utf8')
-                : '[Older encrypted message — content unavailable]'),
+            // Only protocol-v0 rows are legacy plaintext. Never surface the
+            // content column for versioned/encrypted envelopes, even if an
+            // old or malformed row happens to contain a value there.
+            content: message.deletedAt ? '' : message.protocolVersion === 0
+              ? content ?? Buffer.from(ciphertext).toString('utf8')
+              : '[Older encrypted message — content unavailable]',
             receipts: message.deletedAt ? [] : message.receipts,
             reactions: message.deletedAt ? [] : message.reactions,
             pinnedAt: message.deletedAt ? null : message.pinnedAt,
