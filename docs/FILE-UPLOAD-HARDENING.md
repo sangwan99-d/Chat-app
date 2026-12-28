@@ -5,7 +5,7 @@
 - Chat attachments retain the original signed single-PUT endpoint for files up to 25 MiB. A new authenticated multipart API now supports resumable chat attachments up to 500 MiB, subject to the existing 500 MiB per-user quota.
 - Multipart sessions use 8 MiB parts, short-lived signed UploadPart URLs, server-side ListParts reconciliation, retry by requesting fresh URLs for missing parts, exact part-size/count validation, and an hourly-independent 10-minute cleanup sweeper.
 - Flutter uses `PlatformFile.readStream` and buffers only one 8 MiB part at a time; the entire file is never loaded into memory. Chat attachments now support up to 500 MiB.
-- Device backup uploads are separate authenticated multipart-form requests handled in API memory and are capped at 25 MiB per object. They use SHA-256 validation, duplicate suppression, per-user quota, and retry in the Android worker.
+- Device backup files use a separate authenticated S3 multipart API with 8 MiB parts and a 500 MiB per-object limit. Android hashes files in a streaming pass, uploads directly to signed storage URLs, journals session/part progress locally, retries missing parts, and reconciles progress against S3 after restart. Small location and call-log JSON exports retain the legacy 25 MiB API path.
 - The home-server deployment requires a reachable HTTPS transfer hostname for signed object URLs. A public API hostname alone does not make MinIO signed URLs reachable.
 
 ## Implemented API
@@ -16,7 +16,7 @@
 - `DELETE /conversations/:conversationId/attachments/multipart/:attachmentId` aborts the S3 multipart upload and releases its reservation.
 - Sessions are bound to the authenticated uploader and active conversation membership. Active sessions count against quota. A scheduled cleanup aborts expired S3 sessions and removes abandoned pre-initialization reservations.
 
-The legacy `POST /conversations/:conversationId/attachments` single-PUT route remains available for older clients and retains its 25 MiB cap.
+The legacy `POST /conversations/:conversationId/attachments` single-PUT route remains available for older clients and retains its 25 MiB cap. The multipart API is the path for new 500 MiB chat uploads.
 
 ## Flutter client integration
 
@@ -26,7 +26,7 @@ The legacy `POST /conversations/:conversationId/attachments` single-PUT route re
 - S3 ListParts is reconciled when a transfer resumes, so the server—not a possibly stale local journal—is authoritative for accepted parts. After an app restart, the user re-selects the same file; its streaming SHA-256 is verified before a completed attachment is reused.
 - The UI shows unfinished uploads and confirmed-part progress. Users can remove an unsubmitted transfer; the client aborts its multipart session or deletes an already-completed unattached object.
 - A file picker stream is single-use. If a transfer is interrupted or the app restarts, re-select the same file to provide a fresh stream and resume missing parts.
-- Device-backup uploads are a separate flow and remain capped at 25 MiB per object.
+- Android device-backup media/documents use a separate multipart flow up to 500 MiB per object. Location and call-log JSON payloads remain small single-request uploads.
 
 ## Required data and safeguards
 
@@ -39,12 +39,12 @@ The legacy `POST /conversations/:conversationId/attachments` single-PUT route re
 
 ## Release acceptance
 
-The multipart API, migration, and Flutter transfer journal are implemented. Release acceptance still requires the CI matrix to pass and a real MinIO/home-server transfer test (including interrupted upload and restart resume). Device-backup large-file chunking is separate; its current 25 MiB memory-buffered endpoint is unchanged.
+Chat attachment uploads/downloads and Android device-backup media/document uploads now use bounded streaming. Native attachment downloads resume from persistent partial files with HTTP Range requests; web downloads use the browser's native download manager. Backup uploads use server-owned multipart sessions and a local journal. Release acceptance still requires the CI matrix and real MinIO/home-server interrupted-transfer tests.
 
-## Home-server transfer gateway
+## Large-file downloads\n\n- Android and desktop download to a persistent app-support `Chat Downloads` directory using streamed HTTP response chunks; partial files survive app restarts. Each retry obtains a fresh signed URL and requests the remaining byte range. The completed file is offered to the platform save dialog when available.\n- Web uses a direct browser download link to the signed URL so the browser streams the response without creating a large Dart byte array. Browser-managed retry/resume behavior is controlled by the browser.\n- The native client currently enforces a 500 MiB download cap and validates the final size against message metadata.\n\n## Home-server transfer gateway
 
 The API's internal S3 endpoint must remain private. Configure a dedicated HTTPS transfer hostname that preserves the signed request host, path, query, and headers and routes only the required S3 object operations. Do not expose the MinIO console, administrative API, bucket listing, or database. If the selected tunnel/proxy cannot preserve S3 signature semantics, implement authenticated API streaming as a separate design rather than making MinIO directly public.
 
 ## Status
 
-The API and Flutter client now implement resumable 500 MiB chat attachments with 8 MiB streaming parts. CI and real object-storage end-to-end validation are still required before production readiness. The production home-server runbook is in PRODUCTION-HOME-SERVER.md.
+The API and Flutter client now implement resumable 500 MiB chat attachments and Android backup objects with 8 MiB streaming parts. Native chat downloads are also streamed and resumable. CI and real object-storage end-to-end validation are still required before production readiness. The production home-server runbook is in PRODUCTION-HOME-SERVER.md.
