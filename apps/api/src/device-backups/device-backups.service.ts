@@ -327,6 +327,7 @@ export class DeviceBackupsService {
           Bucket: this.bucket, Key: session.objectKey,
         }));
       }
+      if (!head) throw new ServiceUnavailableException('Backup object could not be verified in storage.');
       if (Number(head.ContentLength) !== Number(session.sizeBytes)) {
         await this.storage.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: session.objectKey })).catch(() => undefined);
         throw new ConflictException('Stored backup size does not match the upload session.');
