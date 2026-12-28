@@ -1,35 +1,47 @@
-# Background push notifications
+# Background push notifications: ntfy + UnifiedPush
 
-## Current behavior
+## Selected provider
 
-Chat currently provides authenticated Socket.IO realtime delivery while a client is connected. A socket connection is not a background push channel: Android and iOS may suspend the app, close its process, or disconnect the socket. The repository does not currently have a complete production push-token registration and delivery implementation.
+Chat will use **ntfy self-hosted as the UnifiedPush distributor backend**, with the open UnifiedPush protocol for Android delivery. This replaces Firebase Cloud Messaging in the design. The ntfy server can run on the laptop home server and is open-source; the ntfy Android app can act as the on-device distributor. No Firebase project, paid push provider, or API key is needed from family users.
 
-## Provider decision
+Official references:
+- ntfy phone / UnifiedPush: https://docs.ntfy.sh/subscribe/phone/
+- UnifiedPush Android distributors: https://unifiedpush.org/users/distributors/
+- UnifiedPush Flutter connector: https://pub.dev/packages/unifiedpush
+- UnifiedPush Flutter integration: https://unifiedpush.org/developers/flutter/
 
-For dependable Android background delivery, use Firebase Cloud Messaging (FCM). FCM is free for standard message delivery, but the app operator must own/configure a Firebase project and register the Android application. The app users do not need Firebase accounts or API keys. The operator's server credential must remain on the API host and must never be bundled into Flutter, committed to Git, or sent to clients.
+## Important Android trade-off
 
-iOS background delivery additionally requires APNs configuration through the Apple Developer account and the iOS app's signing/provisioning setup. iOS/macOS builds are currently out of scope for this repository's CI, so this project should not claim iOS push support.
+UnifiedPush is not preinstalled on every Android device. Each Android device needs a compatible distributor, such as the ntfy Android app or Sunup. The user must choose/enable the distributor once. The Chat app can detect available distributors and register itself, but it cannot silently install a separate distributor app.
 
-If the project must avoid all third-party push infrastructure, a self-hosted UnifiedPush-compatible path is possible only when each Android user installs/configures a compatible push distributor. That is not a transparent replacement for FCM and does not guarantee delivery on ordinary stock Android devices without an installed distributor.
+A self-hosted ntfy distributor uses a persistent connection on the device. Android battery management can delay or stop background delivery if the distributor is force-stopped, background data is restricted, or battery optimization is aggressive. This is a real trade-off versus FCM; do not promise guaranteed or instant delivery. Provide setup guidance for battery/background restrictions.
 
-## Intended delivery design
+UnifiedPush is Android-focused. iOS does not support this same always-on distributor approach because iOS does not permit arbitrary third-party persistent background connections. iOS/macOS push remains out of scope.
 
-1. Flutter requests notification permission at a clear point in onboarding or settings.
-2. The app obtains an FCM registration token and sends it to an authenticated API endpoint, scoped to the current user and installation.
-3. The API stores only the token, platform, installation ID, timestamps and disabled/invalid state. Tokens are secrets and must never appear in logs or analytics.
-4. When a new message is committed, the API creates a durable notification-outbox row in the same database transaction. This prevents a process crash between message commit and push scheduling from silently losing the notification.
-5. A background worker claims outbox rows with bounded retries and sends a generic notification through FCM. The payload should contain only the conversation/message identifier and a generic preview policy; do not include sensitive message content unless a separate user-controlled preview setting explicitly permits it.
-6. The client receives the push, validates the authenticated session, fetches the message through the normal API, and opens the relevant conversation. Push payloads are hints, not authoritative message data.
-7. Logout, installation revocation, token rotation and permission revocation disable or replace the corresponding token. FCM invalid-token responses remove stale registrations.
-8. Delivery is at-least-once; clients must deduplicate notifications by message ID. Do not promise exact-once delivery or guaranteed display by the operating system.
+## Target architecture
 
-## Required operator configuration
+1. The Android Chat client initializes the official Flutter `unifiedpush` connector.
+2. The client asks the system for its current/default distributor. If none exists, show an explanation and direct the user to install/configure a compatible distributor (ntfy or Sunup); do not silently fall back to Firebase.
+3. UnifiedPush returns a per-installation endpoint and encryption key material. The client sends that registration to the authenticated Chat API, associated with the current user and installation.
+4. The API stores the endpoint and public key material as secrets, scoped to that installation. Never log endpoints, tokens, or key material.
+5. When a new message is committed, a durable outbox event is created in the same database transaction. A worker claims pending events and sends an encrypted Web Push message to each active recipient endpoint using the Web Push RFCs and VAPID where required by the distributor.
+6. The push payload contains only opaque conversation/message IDs and a generic notification hint. It must not contain plaintext message content, phone numbers, or other sensitive data. The app fetches message data through the authenticated API.
+7. Token refresh, logout, installation revocation, account deletion, and UnifiedPush unregistration deactivate the corresponding endpoint. Invalid/expired endpoint responses are removed.
+8. Delivery is at-least-once. The app deduplicates by message ID; operating-system notification display is not guaranteed.
 
-- Firebase project with Android app package name matching the Flutter Android application ID.
-- FCM enabled for that project.
-- Server-side Firebase Admin service account credentials, mounted as a secret or supplied through workload identity. Do not put a service-account JSON file in the repository.
-- Flutter Android Firebase configuration generated for that same project.
-- Android notification channel, runtime notification permission handling, foreground notification behavior and token-refresh handling.
-- Integration tests for token ownership, revoked installations, invalid tokens, outbox retries and duplicate delivery.
+## Server requirements
 
-The repository does not currently contain an operator Firebase project ID, Android Firebase configuration, or service-account credential. Therefore FCM cannot be activated end-to-end until the operator provisions those project-specific values. No credential is required from family users.
+- Run ntfy on the laptop home server behind the existing HTTPS ingress, with a persistent volume and an explicit version tag (avoid `latest` in production).
+- Do not expose ntfy administration, metrics, or unrelated internal services publicly.
+- Configure access controls and rate limits. UnifiedPush registration endpoints are not user authentication for the Chat API; Chat still requires authenticated installation-bound registration.
+- The Chat API needs Web Push encryption and VAPID support, durable notification outbox delivery, endpoint CRUD, retry/backoff, and invalid-endpoint cleanup.
+- Keep VAPID private keys and all endpoint encryption material on the API host. Never commit secrets or put them in the Flutter app.
+- Do not send message plaintext in push payloads. Push is only a wake-up hint.
+
+## Implementation status
+
+The provider decision and deployment architecture are documented here. The repository does not yet have the complete UnifiedPush client registration, API endpoint persistence, Web Push encryption/VAPID sender, transactional push outbox, or Android notification display/tap handling. Those components must be implemented and tested before push notifications are described as active. The Flutter connector package is officially available and supports Android; the application still needs to integrate it.
+
+## Free and self-hosted
+
+The ntfy and UnifiedPush software is open-source and can be self-hosted without a paid push provider. Hosting still requires an internet-reachable HTTPS hostname and an always-on home server. If the laptop is asleep, offline, or disconnected, pushes cannot be delivered until it reconnects.
