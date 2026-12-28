@@ -77,7 +77,7 @@ export class DeviceBackupsService {
   }
 
   async status(userId: string, installationId: string) {
-    const [consent, usage, count] = await Promise.all([
+    const [consent, usage, count, reservations] = await Promise.all([
       this.prisma.deviceBackupConsent.findUnique({
         where: { userId_installationId: { userId, installationId } },
         select: { scopes: true, consentVersion: true, acceptedAt: true, revokedAt: true },
@@ -86,6 +86,9 @@ export class DeviceBackupsService {
         where: { userId, deletedAt: null }, _sum: { sizeBytes: true },
       }),
       this.prisma.deviceBackupObject.count({ where: { userId, deletedAt: null } }),
+      this.prisma.deviceBackupUploadSession.aggregate({
+        where: { userId, expiresAt: { gt: new Date() } }, _sum: { sizeBytes: true },
+      }),
     ]);
     const quota = Number(this.config.get<string>('BACKUP_USER_QUOTA_BYTES') ?? DEFAULT_USER_QUOTA_BYTES);
     return {
@@ -95,6 +98,7 @@ export class DeviceBackupsService {
       acceptedAt: consent?.acceptedAt ?? null,
       objectCount: count,
       usedBytes: Number(usage._sum.sizeBytes ?? 0n),
+      reservedBytes: Number(reservations._sum.sizeBytes ?? 0n),
       quotaBytes: Number.isSafeInteger(quota) && quota > 0 ? quota : DEFAULT_USER_QUOTA_BYTES,
       direction: 'device_to_home_server_only',
       restoreAvailable: false,
