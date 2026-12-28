@@ -638,6 +638,17 @@ class ChatApi {
 
   Future<Map<String, dynamic>> deviceBackupStatus() => _request('GET', '/backups/status');
 
+  Future<List<Map<String, dynamic>>> deviceBackupObjects({String? cursor}) async {
+    final query = cursor == null ? '' : '?cursor=${Uri.encodeQueryComponent(cursor)}';
+    final result = await _request('GET', '/backups/objects$query');
+    final items = result['objects'];
+    return items is List ? items.whereType<Map<String, dynamic>>().toList() : const [];
+  }
+
+  Future<void> deleteDeviceBackupObject(String id) async {
+    await _request('DELETE', '/backups/objects/${Uri.encodeComponent(id)}');
+  }
+
   Future<Map<String, dynamic>> saveDeviceBackupConsent({
     required List<String> scopes,
     required String consentVersion,
