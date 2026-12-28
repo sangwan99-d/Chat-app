@@ -4,7 +4,7 @@
 //! container. Callers must authenticate and attest the account/device binding
 //! before publishing its KeyPackages or accepting it as a trusted peer.
 
-use openmls::prelude::{BasicCredential, CredentialWithKey, Ciphersuite, KeyPackage, KeyPackageBundle, MlsGroup, MlsGroupCreateConfig, MlsMessageBodyIn, MlsMessageIn, OpenMlsProvider, tls_codec::{Deserialize, Serialize}};
+use openmls::prelude::{BasicCredential, CredentialWithKey, Ciphersuite, KeyPackage, KeyPackageBundle, MlsGroup, MlsGroupCreateConfig, KeyPackageIn, OpenMlsProvider, tls_codec::{Deserialize, Serialize}};
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
 
@@ -70,12 +70,9 @@ pub fn validate_key_package_bytes(bytes: &[u8]) -> Result<(), IdentityError> {
     if bytes.is_empty() || bytes.len() > MAX_KEY_PACKAGE_BYTES {
         return Err(IdentityError::InvalidKeyPackageSize);
     }
-    MlsMessageIn::tls_deserialize_exact(bytes)
+    KeyPackageIn::tls_deserialize_exact(bytes)
+        .map(|_| ())
         .map_err(|_| IdentityError::InvalidKeyPackageEncoding)
-        .and_then(|message| match message.extract() {
-            MlsMessageBodyIn::KeyPackage(_) => Ok(()),
-            _ => Err(IdentityError::InvalidKeyPackageEncoding),
-        })
 }
 
 /// Builds a one-time-use KeyPackage for the shared application ciphersuite.

@@ -52,14 +52,14 @@ describe('HealthController', () => {
     jest.useFakeTimers();
     try {
       redis.client.ping.mockReturnValue(new Promise(() => undefined));
-      const pending = controller.readiness();
-      await jest.advanceTimersByTimeAsync(3_000);
-      await expect(pending).rejects.toMatchObject({
+      const expectation = expect(controller.readiness()).rejects.toMatchObject({
         response: {
           status: 'not_ready',
           dependencies: { postgres: 'ok', redis: 'unavailable' },
         },
       });
+      await jest.advanceTimersByTimeAsync(3_000);
+      await expectation;
     } finally {
       jest.useRealTimers();
     }

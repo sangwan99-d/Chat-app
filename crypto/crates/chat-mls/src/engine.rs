@@ -5,7 +5,7 @@
 //! provide durable persistence or account/device attestation.
 
 use openmls::prelude::{
-    CredentialWithKey, MlsGroup, MlsGroupCreateConfig, MlsGroupJoinConfig,
+    CredentialWithKey, KeyPackageIn, MlsGroup, MlsGroupCreateConfig, MlsGroupJoinConfig,
     MlsMessageBodyIn, MlsMessageIn, OpenMlsProvider, ProcessedMessageContent, ProtocolVersion, StagedWelcome,
     tls_codec::{Deserialize, Serialize},
 };
@@ -94,14 +94,14 @@ impl MlsEngine {
         if key_package_tls.is_empty() || key_package_tls.len() > MAX_KEY_PACKAGE_BYTES {
             return Err(EngineError::KeyPackageCreation);
         }
-        let incoming = MlsMessageIn::tls_deserialize_exact(key_package_tls)
+        // A KeyPackage is serialized as its own TLS structure, not wrapped
+        // in an MLSMessage framing envelope. Parse the dedicated input type,
+        // then verify its signature, lifetime and ciphersuite locally.
+        let incoming = KeyPackageIn::tls_deserialize_exact(key_package_tls)
             .map_err(|_| EngineError::InvalidMlsMessage)?;
-        let key_package = match incoming.extract() {
-            MlsMessageBodyIn::KeyPackage(package) => package
-                .validate(self.provider.crypto(), ProtocolVersion::Mls10)
-                .map_err(|_| EngineError::InvalidMlsMessage)?,
-            _ => return Err(EngineError::InvalidMlsMessage),
-        };
+        let key_package = incoming
+            .validate(self.provider.crypto(), ProtocolVersion::Mls10)
+            .map_err(|_| EngineError::InvalidMlsMessage)?;
         let (commit, welcome, _group_info) = group
             .add_members(&self.provider, &self.signer, &[key_package])
             .map_err(|_| EngineError::GroupCreation)?;
