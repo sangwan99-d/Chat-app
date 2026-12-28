@@ -9,6 +9,7 @@ import 'services/chat_api.dart';
 import 'services/realtime_client.dart';
 import 'services/message_receipt_status.dart';
 import 'services/conversation_draft_store.dart';
+import 'services/multipart_attachment_uploader.dart';
 import 'services/message_sync.dart';
 
 class ChatThreadPage extends StatefulWidget {
@@ -55,6 +56,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   String? _pendingAttachmentSha256;
   bool _pendingAttachmentUploaded = false;
   bool _pendingAttachmentSubmissionStarted = false;
+  Set<int> _pendingAttachmentCompletedParts = <int>{};
+  int _uploadTransferredBytes = 0;
+  final MultipartAttachmentUploader _attachmentUploader = MultipartAttachmentUploader();
   String? _draftError;
   Timer? _draftSaveTimer;
   Timer? _typingTimer;
@@ -509,7 +513,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     setState(() => _pickingAttachment = true);
     try {
       final result = await FilePicker.platform.pickFiles(
-        allowMultiple: false, withData: true, type: FileType.any,
+        allowMultiple: false, withData: false, withReadStream: true, type: FileType.any,
       );
       if (!mounted || result == null || result.files.isEmpty) return;
       final file = result.files.single;
@@ -519,22 +523,22 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         );
         return;
       }
-      if (file.bytes == null || file.size < 1 || file.size > 25 * 1024 * 1024 ||
-          file.bytes!.length != file.size) {
+      if (file.readStream == null || file.size < 1 ||
+          file.size > MultipartAttachmentUploader.maximumBytes) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Choose a readable file up to 25 MiB.')),
+          const SnackBar(content: Text('Choose a readable file up to 500 MiB.')),
         );
         return;
       }
       final saved = await _pendingAttachmentStore.read(_conversationId);
-      final fingerprint = sha256.convert(file.bytes!).toString();
+      // The content hash is verified during the streaming pass. Name and size
+      // are only a prompt to reuse the pending session, never proof of identity.
       final matches = saved != null && saved.fileName == file.name &&
-          saved.sizeBytes == file.size && saved.sha256 == fingerprint;
+          saved.sizeBytes == file.size;
       if (!matches) {
         await _discardPendingAttachment();
         if (saved != null) await _pendingAttachmentStore.clear(_conversationId);
       }
-      _selectedAttachment?.bytes?.fillRange(0, _selectedAttachment!.bytes!.length, 0);
       if (matches) {
         _pendingAttachmentFile = file;
         _pendingAttachmentClientMessageId = saved.clientMessageId;
@@ -543,13 +547,28 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         _pendingAttachmentUploaded = saved.uploaded;
         _pendingAttachmentId = saved.attachmentId;
         _pendingAttachmentSha256 = saved.sha256;
-        _pendingAttachmentReservation = saved.uploaded && saved.attachmentId != null
-            ? {'attachmentId': saved.attachmentId} : null;
+        _pendingAttachmentCompletedParts = saved.completedParts.toSet();
+        _pendingAttachmentReservation = saved.attachmentId == null
+            ? null : {'attachmentId': saved.attachmentId};
         _draftBusy = true;
         _draftController.text = saved.caption;
         _draftBusy = false;
+      } else {
+        _pendingAttachmentFile = file;
+        _pendingAttachmentClientMessageId = widget.api.newClientMessageId();
+        _pendingAttachmentCaption = _draftController.text.trim();
+        _pendingAttachmentSha256 = List.filled(64, '0').join();
+        _pendingAttachmentCompletedParts = <int>{};
+        _pendingAttachmentUploaded = false;
+        _pendingAttachmentSubmissionStarted = false;
+        _pendingAttachmentId = null;
+        _pendingAttachmentReservation = null;
+        await _persistPendingAttachment(file);
       }
-      setState(() => _selectedAttachment = file);
+      setState(() {
+        _selectedAttachment = file;
+        _uploadTransferredBytes = 0;
+      });
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not select file: $error')),
@@ -558,6 +577,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       if (mounted) setState(() => _pickingAttachment = false);
     }
   }
+
 
   Future<void> _downloadAttachment(Map<String, dynamic> message) async {
     try {
@@ -599,8 +619,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   }
 
   Future<void> _discardPendingAttachment() async {
-    final reservation = _pendingAttachmentReservation;
-    final canDelete = !_pendingAttachmentSubmissionStarted;
+    final attachmentId = _pendingAttachmentId ??
+        _pendingAttachmentReservation?['attachmentId'] as String?;
+    final canDelete = !_pendingAttachmentSubmissionStarted && !_pendingAttachmentUploaded;
     _pendingAttachmentFile = null;
     _pendingAttachmentReservation = null;
     _pendingAttachmentClientMessageId = null;
@@ -609,39 +630,44 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     _pendingAttachmentSha256 = null;
     _pendingAttachmentUploaded = false;
     _pendingAttachmentSubmissionStarted = false;
+    _pendingAttachmentCompletedParts = <int>{};
     await _pendingAttachmentStore.clear(_conversationId);
-    final id = reservation?['attachmentId'];
-    if (canDelete && id is String) {
+    if (canDelete && attachmentId != null) {
       try {
-        await widget.api.deleteAttachment(conversationId: _conversationId, attachmentId: id);
+        await widget.api.abortMultipartAttachmentUpload(
+          conversationId: _conversationId, attachmentId: attachmentId,
+        );
       } catch (_) {
         // Server-side expiry cleanup remains the fallback.
       }
     }
   }
 
+
   Future<void> _persistPendingAttachment(PlatformFile file) async {
     final id = _pendingAttachmentClientMessageId;
-    final fingerprint = _pendingAttachmentSha256 ?? sha256.convert(file.bytes!).toString();
+    final fingerprint = _pendingAttachmentSha256 ?? List.filled(64, '0').join();
     if (id == null) throw const ChatApiException('Could not create an attachment retry identity.');
     _pendingAttachmentSha256 = fingerprint;
     await _pendingAttachmentStore.save(_conversationId, PendingAttachmentRecord(
       clientMessageId: id,
       fileName: file.name.length > 255 ? file.name.substring(0, 255) : file.name,
-      sizeBytes: file.size, sha256: fingerprint,
+      sizeBytes: file.size,
+      sha256: fingerprint,
       caption: _pendingAttachmentCaption ?? '',
       submissionStarted: _pendingAttachmentSubmissionStarted,
-      attachmentId: _pendingAttachmentUploaded ? _pendingAttachmentId : null,
+      attachmentId: _pendingAttachmentId,
       uploaded: _pendingAttachmentUploaded,
+      completedParts: _pendingAttachmentCompletedParts.toList()..sort(),
     ));
   }
 
+
   Future<void> _clearSelectedAttachment() async {
     await _discardPendingAttachment();
-    final bytes = _selectedAttachment?.bytes;
-    if (bytes != null) bytes.fillRange(0, bytes.length, 0);
     if (mounted) setState(() => _selectedAttachment = null);
   }
+
 
   Future<void> _sendMessage() async {
     final content = _draftController.text.trim();
@@ -658,7 +684,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           _pendingAttachmentFile = file;
           _pendingAttachmentClientMessageId = widget.api.newClientMessageId();
           _pendingAttachmentCaption = content;
-          _pendingAttachmentSha256 = sha256.convert(file.bytes!).toString();
+          _pendingAttachmentSha256 = List.filled(64, '0').join();
+          _pendingAttachmentCompletedParts = <int>{};
         } else if (_pendingAttachmentSubmissionStarted &&
             _pendingAttachmentCaption != content) {
           throw const ChatApiException(
@@ -668,34 +695,34 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           _pendingAttachmentCaption = content;
         }
         await _persistPendingAttachment(file);
-        var reservation = _pendingAttachmentReservation;
-        if (reservation == null && !_pendingAttachmentUploaded) {
-          reservation = await widget.api.createAttachmentUpload(
-            conversationId: _conversationId, sizeBytes: file.bytes!.length,
-          );
-          _pendingAttachmentReservation = reservation;
-        }
-        final attachmentId = _pendingAttachmentId ?? reservation?['attachmentId'] as String?;
-        if (attachmentId == null) throw const ChatApiException('Choose the file again to resume its upload.');
         if (!_pendingAttachmentUploaded) {
-          final uploadReservation = reservation;
-          if (uploadReservation == null) {
-            throw const ChatApiException('The upload reservation is no longer available. Select the file again.');
-          }
-          final headers = (uploadReservation['headers'] as Map).map(
-            (key, value) => MapEntry(key.toString(), value.toString()),
-          );
-          await widget.api.putAttachmentBytes(
-            uploadUrl: uploadReservation['uploadUrl'] as String,
-            headers: headers,
-            bytes: file.bytes!,
-          );
-          await widget.api.completeAttachmentUpload(
-            conversationId: _conversationId, attachmentId: attachmentId,
+          final digest = await _attachmentUploader.upload(
+            api: widget.api,
+            conversationId: _conversationId,
+            file: file,
+            attachmentId: _pendingAttachmentId,
+            expectedSha256: _pendingAttachmentSha256,
+            onSessionCreated: (id) async {
+              _pendingAttachmentId = id;
+              _pendingAttachmentReservation = {'attachmentId': id};
+              _pendingAttachmentCompletedParts = <int>{};
+              await _persistPendingAttachment(file);
+            },
+            onProgress: (parts, transferred) async {
+              _pendingAttachmentCompletedParts = parts.toSet();
+              _uploadTransferredBytes = transferred;
+              await _persistPendingAttachment(file);
+              if (mounted) setState(() {});
+            },
           );
           _pendingAttachmentUploaded = true;
-          _pendingAttachmentId = attachmentId;
+          _pendingAttachmentId ??= _pendingAttachmentReservation?['attachmentId'] as String?;
+          _pendingAttachmentSha256 = digest;
           await _persistPendingAttachment(file);
+        }
+        final attachmentId = _pendingAttachmentId;
+        if (attachmentId == null) {
+          throw const ChatApiException('The completed upload has no attachment ID. Select the file again.');
         }
         final metadata = jsonEncode({
           'attachmentId': attachmentId,
@@ -720,6 +747,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         _pendingAttachmentSha256 = null;
         _pendingAttachmentUploaded = false;
         _pendingAttachmentSubmissionStarted = false;
+        _pendingAttachmentCompletedParts = <int>{};
         await _pendingAttachmentStore.clear(_conversationId,
           expectedClientMessageId: completedClientMessageId);
       } else {
@@ -736,21 +764,21 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       if (!mounted) return;
       _appendMessage(message);
       _draftController.clear();
-      final uploadedBytes = file?.bytes;
-      if (uploadedBytes != null) uploadedBytes.fillRange(0, uploadedBytes.length, 0);
       _selectedAttachment = null;
+      _uploadTransferredBytes = 0;
       await _enqueueDraftWrite('');
       if (mounted) setState(() => _draftError = null);
     } catch (error) {
-      // Preserve reservation and idempotency identity after uncertain failures:
-      // the server may have committed the FILE message before its response was lost.
+      // S3 retains completed parts and the local journal retains the session ID.
+      // Re-select the same file to create a fresh stream and resume missing parts.
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Message could not be sent: $error')),
+        SnackBar(content: Text('Message could not be sent: $error. Re-select the same file to resume.')),
       );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
+
 
   Future<void> _loadOlder() async {
     if (_loadingMore || _messages.isEmpty) return;
