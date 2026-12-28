@@ -2,21 +2,25 @@
 
 ## Current implementation
 
-- Chat attachments use an authenticated upload-intent endpoint, a short-lived signed S3/MinIO PUT URL, a completion endpoint, and short-lived signed downloads.
-- Attachment size is currently capped at 25 MiB. Per-user attachment quota is 500 MiB.
+- Chat attachments retain the original signed single-PUT endpoint for files up to 25 MiB. A new authenticated multipart API now supports resumable chat attachments up to 500 MiB, subject to the existing 500 MiB per-user quota.
+- Multipart sessions use 8 MiB parts, short-lived signed UploadPart URLs, server-side ListParts reconciliation, retry by requesting fresh URLs for missing parts, exact part-size/count validation, and an hourly-independent 10-minute cleanup sweeper.
+- Multipart API endpoints are documented below. The Flutter transfer journal/streaming integration is not yet implemented, so the existing Flutter client still uses the 25 MiB single-PUT flow.
 - Device backup uploads are separate authenticated multipart-form requests handled in API memory and are capped at 25 MiB per object. They use SHA-256 validation, duplicate suppression, per-user quota, and retry in the Android worker.
 - The home-server deployment requires a reachable HTTPS transfer hostname for signed object URLs. A public API hostname alone does not make MinIO signed URLs reachable.
 
-## Target implementation
+## Implemented API
 
-Use S3-compatible multipart upload for large chat attachments; do not proxy large files through NestJS memory buffers.
+- `POST /conversations/:conversationId/attachments/multipart` reserves quota and creates a multipart S3 upload session. Body: `{ "sizeBytes": 12345678 }`. Maximum size: 500 MiB.
+- `POST /conversations/:conversationId/attachments/multipart/:attachmentId/parts` accepts optional `{ "from": 1, "count": 100 }`, returns S3-confirmed completed parts and fresh short-lived URLs for missing parts. Maximum URL batch: 100.
+- `POST /conversations/:conversationId/attachments/multipart/:attachmentId/complete` reads parts from S3 itself, validates contiguous numbering and exact reserved byte sizes, completes the object, verifies its final length, and creates the READY attachment record.
+- `DELETE /conversations/:conversationId/attachments/multipart/:attachmentId` aborts the S3 multipart upload and releases its reservation.
+- Sessions are bound to the authenticated uploader and active conversation membership. Active sessions count against quota. A scheduled cleanup aborts expired S3 sessions and removes abandoned pre-initialization reservations.
 
-1. **Create upload session:** authenticate the user, verify active conversation membership, validate the requested total size and configured per-user quota, reserve quota transactionally, and create a server-side upload-session record with a random object key, expected size, checksum, expiry, and S3 multipart upload ID.
-2. **Issue part URLs:** return short-lived signed UploadPart URLs for bounded parts (target 8 MiB; the final part may be smaller). The API chooses part numbers and never accepts arbitrary object keys from clients.
-3. **Transfer and resume:** the client streams file bytes from disk, uploads parts with bounded concurrency, records each completed part's ETag/checksum in a durable local transfer journal, and retries only failed parts. On app restart it asks the authenticated API for the session state and obtains fresh signed URLs for missing parts.
-4. **Complete:** the client submits the ordered part-number/ETag list. The API validates ownership, conversation membership, part sequence, expected total size and expiry; asks S3 to complete the multipart upload; then HEAD-checks final object size and checksum metadata before marking the attachment READY.
-5. **Abort and cleanup:** provide authenticated cancel, expire abandoned sessions, abort incomplete S3 multipart uploads, release quota only after successful abort/deletion, and reconcile orphaned multipart sessions on a scheduled job.
-6. **Download:** keep short-lived signed GET URLs, safe content-disposition headers, membership checks, and the private MinIO network boundary. For very large downloads, use streaming/range-capable signed GETs rather than loading the whole file into memory.
+The existing `POST /conversations/:conversationId/attachments` single-PUT route remains compatible with the current Flutter client and retains its 25 MiB cap.
+
+## Remaining client integration
+
+Flutter must stream file bytes from disk, upload parts with bounded concurrency, persist attachment ID/part progress in a durable transfer journal, re-request missing part URLs after restart, and call the complete/abort endpoints. Until this is implemented and mobile integration tests pass, the user-facing client is still limited to 25 MiB. Device-backup uploads are a separate flow and remain capped at 25 MiB.
 
 ## Required data and safeguards
 
