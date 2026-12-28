@@ -1,7 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'services/chat_api.dart';
@@ -9,6 +8,7 @@ import 'services/realtime_client.dart';
 import 'services/message_receipt_status.dart';
 import 'services/conversation_draft_store.dart';
 import 'services/multipart_attachment_uploader.dart';
+import 'services/attachment_download_service.dart';
 import 'services/message_sync.dart';
 
 class ChatThreadPage extends StatefulWidget {
@@ -59,6 +59,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   int _uploadTransferredBytes = 0;
   PendingAttachmentRecord? _savedPendingAttachment;
   final MultipartAttachmentUploader _attachmentUploader = MultipartAttachmentUploader();
+  final AttachmentDownloadService _attachmentDownloadService = AttachmentDownloadService();
   String? _draftError;
   Timer? _draftSaveTimer;
   Timer? _typingTimer;
@@ -589,25 +590,30 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       final attachmentId = metadata['attachmentId'] as String;
       final name = (metadata['name'] as String? ?? 'chat-file')
           .replaceAll(RegExp(r'[/\\\\]'), '_');
-      final bytes = await widget.api.downloadAttachmentBytes(
-        conversationId: _conversationId, attachmentId: attachmentId,
-      );
-      final saved = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save attachment',
+      final expectedSize = (metadata['sizeBytes'] as num?)?.toInt();
+      var lastProgress = 0;
+      final saved = await _attachmentDownloadService.download(
+        api: widget.api,
+        conversationId: _conversationId,
+        attachmentId: attachmentId,
         fileName: name,
-        bytes: Uint8List.fromList(bytes),
+        expectedSizeBytes: expectedSize,
+        onProgress: (received, total) {
+          if (received - lastProgress >= 4 * 1024 * 1024 || received == total) {
+            lastProgress = received;
+          }
+        },
       );
-      if (mounted && saved != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved $name')),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved $name to $saved')),
+      );
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not download attachment: $error')),
       );
     }
   }
+
 
   String _messageText(Map<String, dynamic> message) {
     final content = message['content'] as String? ?? '';
