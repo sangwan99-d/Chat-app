@@ -125,7 +125,7 @@ export class DeviceBackupsService {
 
     const id = randomUUID();
     const objectKey = `device-backups/${userId}/${installationId}/${id}`;
-    const originalName = basename(file.originalname || 'backup.bin').replace(/[\\u0000-\\u001f\\u007f]/g, '_').slice(0, 255) || 'backup.bin';
+    const originalName = basename(file.originalname || 'backup.bin').replace(/[\x00-\x1f\x7f]/g, '_').slice(0, 255) || 'backup.bin';
     const mimeType = (file.mimetype || 'application/octet-stream').slice(0, 128);
     await this.storage.send(new PutObjectCommand({
       Bucket: this.bucket, Key: objectKey, Body: file.buffer,

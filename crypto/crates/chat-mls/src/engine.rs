@@ -7,7 +7,7 @@
 use openmls::prelude::{
     CredentialWithKey, KeyPackageIn, MlsGroup, MlsGroupCreateConfig, MlsGroupJoinConfig,
     MlsMessageBodyIn, MlsMessageIn, OpenMlsProvider, ProcessedMessageContent, ProtocolVersion, StagedWelcome,
-    tls_codec::{Deserialize, Serialize},
+    tls_codec::{Deserialize, DeserializeBytes, Serialize},
 };
 use openmls_basic_credential::SignatureKeyPair;
 use openmls_rust_crypto::OpenMlsRustCrypto;
@@ -97,7 +97,7 @@ impl MlsEngine {
         // A KeyPackage is serialized as its own TLS structure, not wrapped
         // in an MLSMessage framing envelope. Parse the dedicated input type,
         // then verify its signature, lifetime and ciphersuite locally.
-        let incoming = KeyPackageIn::tls_deserialize_exact(key_package_tls)
+        let incoming = KeyPackageIn::tls_deserialize_exact_bytes(key_package_tls)
             .map_err(|_| EngineError::InvalidMlsMessage)?;
         let key_package = incoming
             .validate(self.provider.crypto(), ProtocolVersion::Mls10)
