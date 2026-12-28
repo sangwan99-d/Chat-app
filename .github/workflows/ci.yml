@@ -101,6 +101,13 @@ jobs:
       - run: bash tool/patch_android_manifest.sh
       - run: flutter pub get
       - run: flutter build apk --debug
+      - name: Upload Android debug APK for testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-android-debug-apk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
       - run: flutter build web
 
   flutter-linux:
