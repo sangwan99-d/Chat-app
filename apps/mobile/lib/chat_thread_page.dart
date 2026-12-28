@@ -550,6 +550,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         _pendingAttachmentId = saved.attachmentId;
         _pendingAttachmentSha256 = saved.sha256;
         _pendingAttachmentCompletedParts = saved.completedParts.toSet();
+        _uploadTransferredBytes = (saved.completedParts.length *
+            MultipartAttachmentUploader.defaultPartBytes).clamp(0, file.size);
         _pendingAttachmentReservation = saved.attachmentId == null
             ? null : {'attachmentId': saved.attachmentId};
         _draftBusy = true;
