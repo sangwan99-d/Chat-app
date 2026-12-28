@@ -133,8 +133,8 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
               Text(enabled ? 'Backup is enabled' : 'Back up this device',
                 style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 8),
-              Text(enabled ? 'Your authorized files, periodic location samples and permitted call-history records are copied one-way to private home-server storage.'
-                : 'After you grant Android permissions, Chat automatically scans supported accessible folders. No individual file selection is required.'),
+              Text(enabled ? 'Your authorized files (up to 500 MiB each), periodic location samples and permitted call-history records are copied one-way to private home-server storage.'
+                : 'After you grant Android permissions, Chat scans supported accessible folders and streams files up to 500 MiB each to private home-server storage. No individual file selection is required.'),
               const SizedBox(height: 16),
               if (quota > 0) ...[
                 LinearProgressIndicator(value: (used / quota).clamp(0.0, 1.0).toDouble()),
