@@ -134,7 +134,7 @@ describe('AuthService refresh and logout', () => {
       data: { revokedAt: expect.any(Date) },
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(transactionClient.$queryRaw).toHaveBeenCalled();
+    expect(transactionClients[0].$queryRaw).toHaveBeenCalled();
   });
 
   it('rejects refresh tokens associated with a revoked installation', async () => {
