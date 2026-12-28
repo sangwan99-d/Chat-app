@@ -1045,7 +1045,7 @@ class ChatApi {
     final uri = Uri.parse('$baseUrl$path');
     try {
       if (method == 'POST') {
-        return await _client.post(uri, headers: headers, body: jsonEncode(body))
+        return await _client.post(uri, headers: headers, body: body == null ? null : jsonEncode(body))
           .timeout(const Duration(seconds: 20));
       }
       if (method == 'PATCH') {

@@ -52,7 +52,7 @@ class DeviceBackupService {
     if (videos.isGranted || allFiles.isGranted) scopes.add('VIDEO');
     if (audio.isGranted || allFiles.isGranted) scopes.add('AUDIO');
     if (allFiles.isGranted) {
-      scopes.addAll(['DOCUMENT', 'OTHER']);
+      scopes.add('DOCUMENT');
     }
     return DeviceBackupAccess(scopes: scopes.toList()..sort(), allFilesAccess: allFiles.isGranted);
   }
@@ -88,7 +88,7 @@ class DeviceBackupService {
     final folders = <Directory>[];
     final root = Directory('/storage/emulated/0');
     if (await root.exists()) {
-      if (scopes.contains('DOCUMENT') || scopes.contains('OTHER')) folders.add(root);
+      if (scopes.contains('DOCUMENT')) folders.add(root);
       else {
         for (final name in ['DCIM', 'Pictures', 'Movies', 'Music', 'Podcasts', 'Recordings']) {
           final folder = Directory('${root.path}/$name');
@@ -158,7 +158,7 @@ class DeviceBackupService {
     if (videos.contains(extension)) return 'VIDEO';
     if (audio.contains(extension)) return 'AUDIO';
     if (documents.contains(extension)) return 'DOCUMENT';
-    return 'OTHER';
+    return null;
   }
 }
 

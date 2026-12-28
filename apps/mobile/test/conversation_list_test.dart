@@ -34,7 +34,7 @@ void main() {
   });
 
   group('ConversationList.preview', () {
-    test('shows only encrypted kind and local time, never payload content', () {
+    test('shows the message kind and local time without exposing payload fields', () {
       final preview = ConversationList.preview({
         'messages': [{
           'kind': 'IMAGE',
@@ -43,14 +43,14 @@ void main() {
           'body': 'private plaintext',
         }],
       });
-      expect(preview, startsWith('Encrypted image · '));
+      expect(preview, startsWith('Image · '));
       expect(preview, isNot(contains('secret')));
       expect(preview, isNot(contains('private')));
     });
 
     test('handles empty conversations and unknown timestamps', () {
       expect(ConversationList.preview({'messages': []}), 'No messages yet');
-      expect(ConversationList.preview({'messages': [{'kind': 'TEXT'}]}), 'Encrypted message');
+      expect(ConversationList.preview({'messages': [{'kind': 'TEXT'}]}), 'Message');
     });
   });
 }
