@@ -212,7 +212,7 @@ export class AttachmentsService {
     const session = await this.getOwnedMultipartSession(userId, conversationId, attachmentId);
     const parts: Array<{ PartNumber: number; ETag: string }> = [];
     let totalBytes = 0;
-    let marker: number | undefined;
+    let marker: string | undefined;
     do {
       const page = await this.s3.send(new ListPartsCommand({
         Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId,
