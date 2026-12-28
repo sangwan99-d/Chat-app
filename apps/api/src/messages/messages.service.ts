@@ -495,8 +495,16 @@ export class MessagesService {
       // Search current server-readable text only; never inspect legacy ciphertext,
       // deleted messages, or attachment metadata.
       const messages = await tx.message.findMany({
-        where: { conversationId, kind: 'TEXT', protocolVersion: 0, deletedAt: null,
-          content: { contains: query, mode: 'insensitive' } },
+        where: {
+          conversationId,
+          // Keep the authorization predicate in the data query as defense in
+          // depth alongside the transaction's membership row lock.
+          conversation: { memberships: { some: { userId, leftAt: null } } },
+          kind: 'TEXT',
+          protocolVersion: 0,
+          deletedAt: null,
+          content: { contains: query, mode: 'insensitive' },
+        },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 50,
         select: { id: true, conversationId: true, senderId: true, kind: true,
