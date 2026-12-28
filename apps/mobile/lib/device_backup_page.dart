@@ -31,7 +31,7 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
     final accepted = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Enable automatic device backup?'),
       content: const SingleChildScrollView(child: Text(
-        'Chat will scan files that Android makes accessible and copy supported photos, videos, audio and documents one-way to the Chat operator’s private home-server storage. The app does not restore these files to your device.\n\nAndroid may ask for special “all files access” and media permissions. This access is restricted by Google Play policy and can be revoked in Android Settings. Chat cannot read other apps’ private data or create a full device image. Location history and call logs are not included in this initial mobile backup release.\n\nOnly enable this on a Chat server you trust. Uploaded files are stored by the server operator.'
+        'Chat needs permission to back up supported photos, videos, audio and documents to the Chat operator’s private family server. Only files Android makes available to the app are included; other apps’ private data is not accessible. You can review or revoke permissions in Android Settings.'
       )),
       actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue'))],
@@ -129,8 +129,6 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
             subtitle: Text('Backup data is never restored or copied from the home server to your device.')),
           const ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('Accessible files only'),
             subtitle: Text('Android does not allow ordinary apps to read other apps’ private databases or create a full device image.')),
-          const ListTile(leading: Icon(Icons.lock_outline_rounded), title: Text('Separate permissions'),
-            subtitle: Text('Location history and call logs are not collected by this initial release.')),
           if (_message != null) Padding(padding: const EdgeInsets.all(12), child: Text(_message!)),
           if (_busy) const LinearProgressIndicator(),
           if (snapshot.hasError) Text('Could not load backup status: ${snapshot.error}'),
