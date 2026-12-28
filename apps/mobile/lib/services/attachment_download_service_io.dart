@@ -21,8 +21,8 @@ class AttachmentDownloadService {
     final directory = await getApplicationSupportDirectory();
     final downloadDirectory = Directory('${directory.path}/Chat Downloads');
     await downloadDirectory.create(recursive: true);
-    final safeName = fileName.replaceAll('/', '_').replaceAll('\\\\', '_')
-        .replaceAll(RegExp(r'[\\x00-\\x1f\\x7f]'), '_');
+    final safeName = fileName.replaceAll('/', '_').replaceAll('\\', '_')
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '_');
     final partial = File('${downloadDirectory.path}/.$attachmentId.part');
     final target = File('${downloadDirectory.path}/$attachmentId-$safeName');
     if (await target.exists()) {
