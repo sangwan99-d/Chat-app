@@ -9,7 +9,7 @@ jest.mock('@aws-sdk/s3-request-presigner', () => ({
 
 describe('AttachmentsService MVP transfer', () => {
   const config = { get: jest.fn() };
-  const prisma = { $transaction: jest.fn(), attachment: { deleteMany: jest.fn() } };
+  const prisma = { $transaction: jest.fn(), $queryRaw: jest.fn(), $executeRaw: jest.fn(), attachment: { deleteMany: jest.fn() } };
   const storage = { send: jest.fn() };
   let service: AttachmentsService;
 
