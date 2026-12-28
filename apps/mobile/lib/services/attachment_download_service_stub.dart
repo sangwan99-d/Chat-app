@@ -1,5 +1,4 @@
-import 'dart:html' as html;
-import 'package:file_picker/file_picker.dart';
+import 'package:web/web.dart' as web;
 import 'chat_api.dart';
 
 class AttachmentDownloadService {
@@ -14,10 +13,11 @@ class AttachmentDownloadService {
     );
     final safeName = fileName.replaceAll('/', '_').replaceAll('\\', '_')
         .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '_');
-    final anchor = html.AnchorElement(href: url)
+    final anchor = web.HTMLAnchorElement()
+      ..href = url
       ..download = safeName
       ..style.display = 'none';
-    html.document.body?.children.add(anchor);
+    web.document.body?.append(anchor);
     anchor.click();
     anchor.remove();
     return 'Browser downloads · $safeName';
