@@ -10,8 +10,10 @@ The API exposes authenticated endpoints:
 - `POST /api/v1/backups/consent` — record explicit category scopes and a consent-policy version after the app has obtained the corresponding OS permissions.
 - `DELETE /api/v1/backups/consent` — stop future backup uploads from this installation.
 - `POST /api/v1/backups/objects` — upload one opaque backup object as multipart field `file`, with `category`, `sha256`, and optional `modifiedAt` fields. The API verifies the checksum, installation scope, category consent, object size and per-user quota before committing metadata.
+- `GET /api/v1/backups/objects` — list the current installation's stored object metadata, newest first, in pages of 50. The response never includes private object keys or storage URLs.
+- `DELETE /api/v1/backups/objects/:id` — delete one object owned by the authenticated account and current installation from private object storage and remove its metadata. It never deletes the original file on the device.
 
-Object bytes are written to private S3-compatible storage under a server-generated key. Clients never receive object-store credentials or public object URLs. PostgreSQL contains no raw backup file bytes. The initial endpoint supports bounded uploads up to 25 MiB; a resumable multipart/chunk protocol is a follow-up requirement for larger files and unreliable mobile connections.
+Object bytes are written to private S3-compatible storage under a server-generated key. Clients never receive object-store credentials or public object URLs. PostgreSQL contains no raw backup file bytes. Uploads are currently bounded to 25 MiB per object; a resumable multipart/chunk protocol is still required for larger files and unreliable mobile connections. The device backup screen lists the current installation's stored copies and allows an individual server copy to be deleted without touching the original device file.
 
 ## Home-server networking
 
