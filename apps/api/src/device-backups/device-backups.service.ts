@@ -297,22 +297,36 @@ export class DeviceBackupsService {
     const session = await this.prisma.deviceBackupUploadSession.findFirst({ where: { id, userId, installationId } });
     if (!session) throw new NotFoundException('Backup upload session not found.');
     if (!session.uploadId || session.expiresAt <= new Date()) throw new GoneException('Backup upload session expired.');
-    const listed = await this.storage.send(new ListPartsCommand({
-      Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId, MaxParts: 1000,
-    }));
-    const parts = (listed.Parts ?? []).filter((part) => part.PartNumber && part.ETag)
-      .sort((a, b) => (a.PartNumber ?? 0) - (b.PartNumber ?? 0));
-    if (parts.length !== session.partCount ||
-        parts.some((part, index) => part.PartNumber !== index + 1 ||
-          part.Size !== Math.min(session.partSizeBytes, Number(session.sizeBytes) - index * session.partSizeBytes))) {
-      throw new ConflictException('Backup upload is incomplete. Upload all missing parts before completing.');
-    }
     try {
-      await this.storage.send(new CompleteMultipartUploadCommand({
-        Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId,
-        MultipartUpload: { Parts: parts.map((part) => ({ PartNumber: part.PartNumber!, ETag: part.ETag! })) },
-      }));
-      const head = await this.storage.send(new HeadObjectCommand({ Bucket: this.bucket, Key: session.objectKey }));
+      // A previous completion may have succeeded in S3 while the API process
+      // exited before committing the metadata transaction. Detect that state
+      // and make completion idempotent rather than asking ListParts for a
+      // multipart upload that no longer exists.
+      let head = await this.storage.send(new HeadObjectCommand({
+        Bucket: this.bucket, Key: session.objectKey,
+      })).catch(() => null);
+      const alreadyCompleted = Boolean(head &&
+        Number(head.ContentLength) === Number(session.sizeBytes) &&
+        head.Metadata?.sha256 === session.sha256);
+      if (!alreadyCompleted) {
+        const listed = await this.storage.send(new ListPartsCommand({
+          Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId, MaxParts: 1000,
+        }));
+        const parts = (listed.Parts ?? []).filter((part) => part.PartNumber && part.ETag)
+          .sort((a, b) => (a.PartNumber ?? 0) - (b.PartNumber ?? 0));
+        if (parts.length !== session.partCount ||
+            parts.some((part, index) => part.PartNumber !== index + 1 ||
+              part.Size !== Math.min(session.partSizeBytes, Number(session.sizeBytes) - index * session.partSizeBytes))) {
+          throw new ConflictException('Backup upload is incomplete. Upload all missing parts before completing.');
+        }
+        await this.storage.send(new CompleteMultipartUploadCommand({
+          Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId,
+          MultipartUpload: { Parts: parts.map((part) => ({ PartNumber: part.PartNumber!, ETag: part.ETag! })) },
+        }));
+        head = await this.storage.send(new HeadObjectCommand({
+          Bucket: this.bucket, Key: session.objectKey,
+        }));
+      }
       if (Number(head.ContentLength) !== Number(session.sizeBytes)) {
         await this.storage.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: session.objectKey })).catch(() => undefined);
         throw new ConflictException('Stored backup size does not match the upload session.');
