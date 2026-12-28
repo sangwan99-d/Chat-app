@@ -134,7 +134,7 @@ describe('RealtimeGateway', () => {
   describe('adapter setup', () => {
     it('configures the Socket.IO Redis adapter using dedicated pub/sub clients', () => {
       const adapter = jest.fn();
-      gateway.afterInit({ adapter } as any);
+      gateway.afterInit({ server: { adapter } } as any);
       expect(adapter).toHaveBeenCalledTimes(1);
       expect(typeof adapter.mock.calls[0][0]).toBe('function');
     });
@@ -558,9 +558,9 @@ describe('RealtimeGateway', () => {
       }));
 
       const joining = gateway.joinConversation(client, { conversationId });
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      for (let attempt = 0; attempt < 10 && !finishJoin; attempt += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
       expect(finishJoin).toBeDefined();
 
       await gateway.handleDisconnect(client);
@@ -824,7 +824,9 @@ describe('RealtimeGateway', () => {
       }));
 
       const joining = gateway.joinConversation(client, { conversationId });
-      await new Promise<void>((resolve) => setImmediate(resolve));
+      for (let attempt = 0; attempt < 10 && !releaseMembership; attempt += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
       await expect(gateway.leaveConversation(client, { conversationId }))
         .resolves.toEqual({ ok: true, conversationId });
       releaseMembership!({ id: 'membership-1', conversation: { type: 'GROUP' } });
@@ -849,7 +851,9 @@ describe('RealtimeGateway', () => {
       }));
 
       const joining = gateway.joinConversation(client, { conversationId });
-      await new Promise<void>((resolve) => setImmediate(resolve));
+      for (let attempt = 0; attempt < 10 && !releaseJoin; attempt += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
       await expect(gateway.leaveConversation(client, { conversationId }))
         .resolves.toEqual({ ok: true, conversationId });
       releaseJoin!();

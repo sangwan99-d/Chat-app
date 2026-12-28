@@ -15,7 +15,7 @@ describe('MessagesService', () => {
       }) },
       userBlock: { findFirst: jest.fn().mockResolvedValue(null) },
       user: { findUnique: jest.fn().mockResolvedValue({ readReceiptsEnabled: true }) },
-      message: { create: jest.fn(), findUnique: jest.fn().mockResolvedValue(null), findFirst: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
+      message: { create: jest.fn(), findUnique: jest.fn().mockResolvedValue(null), findFirst: jest.fn().mockResolvedValue({ id: 'message-1', senderId: 'peer-1', createdAt: new Date() }), findMany: jest.fn(), updateMany: jest.fn() },
       reaction: { upsert: jest.fn(), deleteMany: jest.fn() },
       messageReceipt: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn(), deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       outboxEvent: { create: jest.fn().mockResolvedValue({}) },
@@ -480,7 +480,7 @@ describe('MessagesService', () => {
       }));
     });
     it('rejects non-members before querying pinned messages', async () => {
-      prisma.membership.findFirst.mockResolvedValue(null);
+      prisma.$queryRaw.mockResolvedValueOnce([]);
       await expect(service.listPinned(userId, conversationId)).rejects.toBeInstanceOf(ForbiddenException);
       expect(prisma.message.findMany).not.toHaveBeenCalled();
     });
@@ -606,10 +606,10 @@ describe('MessagesService', () => {
 
     it('does not recreate a receipt if message deletion wins the row lock', async () => {
       prisma.message.findFirst.mockResolvedValue({ id: 'message-1', senderId: 'other-user' });
-      prisma.$queryRaw.mockResolvedValue([]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'membership-1' }]).mockResolvedValueOnce([]);
       await expect(service.recordReceipt(userId, conversationId, 'message-1', 'delivered'))
         .rejects.toBeInstanceOf(NotFoundException);
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
       expect(prisma.messageReceipt.upsert).not.toHaveBeenCalled();
       expect(prisma.outboxEvent.create).not.toHaveBeenCalled();
     });
@@ -686,7 +686,7 @@ describe('MessagesService', () => {
         .rejects.toThrow('Message not found');
       expect(prisma.message.findFirst).toHaveBeenLastCalledWith({
         where: { id: 'deleted-message', conversationId, deletedAt: null },
-        select: { id: true, senderId: true },
+        select: { id: true, senderId: true, createdAt: true },
       });
 
       prisma.message.findFirst.mockResolvedValue({ id: 'message-1', senderId: userId });

@@ -100,7 +100,7 @@ describe('DevicesService', () => {
   });
 
   it('rejects duplicate registration instead of creating a replacement identity', async () => {
-    const tx = { user: { update: jest.fn().mockResolvedValue({}) },
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]), user: { update: jest.fn().mockResolvedValue({}) },
       clientInstallation: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       device: {
         findFirst: jest.fn().mockResolvedValue({ id: 'existing-device' }),
@@ -138,7 +138,7 @@ describe('DevicesService', () => {
   });
 
   it('rejects key registration when the authenticated installation is revoked or unavailable', async () => {
-    const tx = { user: { update: jest.fn().mockResolvedValue({}) },
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]), user: { update: jest.fn().mockResolvedValue({}) },
       clientInstallation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       device: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
     };
@@ -156,7 +156,7 @@ describe('DevicesService', () => {
   });
 
   it('uploads additional one-time prekeys to an owned active device', async () => {
-    const tx = { user: { update: jest.fn().mockResolvedValue({}) },
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]), user: { update: jest.fn().mockResolvedValue({}) },
       device: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       oneTimePreKey: {
         count: jest.fn().mockResolvedValue(12),
@@ -174,7 +174,7 @@ describe('DevicesService', () => {
 
     expect(result).toEqual({ uploaded: 2, remaining: 14 });
     expect(tx.device.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 'device-1', userId: 'user-1', revokedAt: null },
+      where: { id: 'device-1', userId: 'user-1', revokedAt: null, installation: { is: { revokedAt: null } } },
       data: { lastSeenAt: expect.any(Date) },
     }));
     expect(tx.oneTimePreKey.createMany).toHaveBeenCalledWith({
@@ -196,7 +196,7 @@ describe('DevicesService', () => {
   });
 
   it('caps each device at 100 unconsumed one-time prekeys', async () => {
-    const tx = { user: { update: jest.fn().mockResolvedValue({}) },
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]), user: { update: jest.fn().mockResolvedValue({}) },
       device: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       oneTimePreKey: {
         count: jest.fn().mockResolvedValue(100),
@@ -212,7 +212,7 @@ describe('DevicesService', () => {
   });
 
   it('does not replenish a device that is not active and owned by the caller', async () => {
-    const tx = { user: { update: jest.fn().mockResolvedValue({}) },
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]), user: { update: jest.fn().mockResolvedValue({}) },
       device: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       oneTimePreKey: {
         count: jest.fn(),
@@ -392,7 +392,7 @@ describe('DevicesService', () => {
 
   it('claims one one-time prekey and returns only its public material', async () => {
     const candidate = { id: 'prekey-row-1', keyId: 42, publicKey: 'one-time-public' };
-    const tx = { user: { update: jest.fn().mockResolvedValue({}) },
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]), user: { update: jest.fn().mockResolvedValue({}) },
       device: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       oneTimePreKey: {
         findFirst: jest.fn().mockResolvedValue(candidate),
@@ -431,7 +431,7 @@ describe('DevicesService', () => {
       { id: 'prekey-row-1', keyId: 41, publicKey: 'claimed-by-another-request' },
       { id: 'prekey-row-2', keyId: 42, publicKey: 'available-public-key' },
     ];
-    const tx = { user: { update: jest.fn().mockResolvedValue({}) },
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]), user: { update: jest.fn().mockResolvedValue({}) },
       device: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       oneTimePreKey: {
         findFirst: jest.fn()
@@ -472,7 +472,7 @@ describe('DevicesService', () => {
         id: 'device-1', deviceLabel: 'Revoked phone', identityKey: 'identity-public',
         revokedAt: new Date('2026-12-08T10:00:00.000Z'),
       }]);
-    const tx = { user: { update: jest.fn().mockResolvedValue({}) },
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]), user: { update: jest.fn().mockResolvedValue({}) },
       device: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       oneTimePreKey: {
         findFirst: jest.fn().mockResolvedValue(null),
@@ -514,7 +514,7 @@ describe('DevicesService', () => {
   });
 
   it('returns null when a device has no unconsumed one-time prekeys', async () => {
-    const tx = { user: { update: jest.fn().mockResolvedValue({}) },
+    const tx = { $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]), user: { update: jest.fn().mockResolvedValue({}) },
       device: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       oneTimePreKey: {
         findFirst: jest.fn().mockResolvedValue(null),

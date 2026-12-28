@@ -167,8 +167,8 @@ describe('UsersService', () => {
   });
 
   it('rejects self-blocking and unknown users', async () => {
-    prisma.user.findUnique.mockResolvedValue({ id: 'me', username: 'me' });
-    await expect(service.block('me', 'me')).rejects.toThrow('You cannot block yourself.');
+    prisma.user.findUnique.mockResolvedValue({ id: 'me', username: 'me_user' });
+    await expect(service.block('me', 'me_user')).rejects.toThrow('You cannot block yourself.');
     prisma.user.findUnique.mockResolvedValue(null);
     await expect(service.block('me', 'missing')).rejects.toThrow('User not found.');
     expect(prisma.userBlock.upsert).not.toHaveBeenCalled();
@@ -194,7 +194,7 @@ describe('UsersService', () => {
     for (const tx of transactions) {
       expect(tx.$queryRaw).toHaveBeenCalled();
       expect(tx.$queryRaw.mock.invocationCallOrder[0])
-        .toBeLessThan(prisma.userBlock.deleteMany.mock.invocationCallOrder[transactions.indexOf(tx) + 1]);
+        .toBeLessThan(prisma.userBlock.deleteMany.mock.invocationCallOrder[transactions.indexOf(tx)]);
     }
     expect((service as any).realtime.refreshUserPresence).toHaveBeenCalledTimes(1);
     expect((service as any).realtime.refreshUserPresence).toHaveBeenCalledWith('alice-id');

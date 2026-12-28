@@ -201,7 +201,10 @@ describe('AttachmentsService MVP transfer', () => {
 
     expect(tx.$queryRaw).toHaveBeenCalled();
     expect(tx.attachment.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['expired-id'] }, state: 'PENDING', expiresAt: { lte: expect.any(Date) } },
+      where: { id: { in: ['expired-id'] }, OR: [
+        { state: 'PENDING', expiresAt: { lte: expect.any(Date) } },
+        { state: 'READY', readyAt: { lte: expect.any(Date) } },
+      ] },
       data: { state: 'DELETING' },
     });
     expect(storage.send).toHaveBeenCalledWith(expect.any(DeleteObjectCommand));
