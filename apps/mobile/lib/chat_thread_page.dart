@@ -2,7 +2,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'services/chat_api.dart';
@@ -717,6 +716,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                 conversationId: _conversationId, attachmentId: staleId,
               );
             }
+            await _discardPendingAttachment();
+            if (mounted) setState(() => _selectedAttachment = null);
             throw const ChatApiException(
               'The selected file does not match the completed upload. Its old attachment was discarded; select the intended file again.',
             );
