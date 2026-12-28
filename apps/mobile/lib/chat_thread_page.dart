@@ -712,12 +712,6 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         if (_pendingAttachmentUploaded) {
           final selectedDigest = await _attachmentUploader.fingerprint(file);
           if (_pendingAttachmentSha256 != selectedDigest) {
-            final staleId = _pendingAttachmentId;
-            if (staleId != null) {
-              await widget.api.deleteAttachment(
-                conversationId: _conversationId, attachmentId: staleId,
-              );
-            }
             await _discardPendingAttachment();
             if (mounted) setState(() => _selectedAttachment = null);
             throw const ChatApiException(
@@ -800,8 +794,13 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       await _enqueueDraftWrite('');
       if (mounted) setState(() => _draftError = null);
     } catch (error) {
-      // S3 retains completed parts and the local journal retains the session ID.
-      // Re-select the same file to create a fresh stream and resume missing parts.
+      if (error is ChatApiException &&
+          error.message.contains('does not match the saved upload')) {
+        await _discardPendingAttachment();
+        if (mounted) setState(() => _selectedAttachment = null);
+      }
+      // S3 retains accepted parts and the local journal retains the session ID.
+      // Re-select the same file to provide a fresh stream and resume missing parts.
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Message could not be sent: $error. Re-select the same file to resume.')),
       );
