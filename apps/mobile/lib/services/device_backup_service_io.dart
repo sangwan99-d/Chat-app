@@ -34,7 +34,6 @@ class DeviceBackupService {
       frequency: const Duration(hours: 12),
       constraints: Constraints(networkType: NetworkType.connected,
         requiresBatteryNotLow: true),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
     );
   }
 
