@@ -44,6 +44,32 @@ export class DeviceBackupsController {
     return this.backups.revokeConsent(user.id, user.installationId);
   }
 
+  @Post('multipart')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  createMultipart(@CurrentUser() user: AuthenticatedUser, @Body() body: {
+    category?: unknown; sizeBytes?: unknown; sha256?: unknown; modifiedAt?: unknown; fileName?: unknown;
+  }) {
+    return this.backups.createMultipartUpload(user.id, user.installationId, body);
+  }
+
+  @Post('multipart/:id/parts')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  multipartParts(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.backups.multipartParts(user.id, user.installationId, id);
+  }
+
+  @Post('multipart/:id/complete')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  completeMultipart(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.backups.completeMultipartUpload(user.id, user.installationId, id);
+  }
+
+  @Delete('multipart/:id')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  abortMultipart(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.backups.abortMultipartUpload(user.id, user.installationId, id);
+  }
+
   @Post('objects')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_BACKUP_OBJECT_BYTES, files: 1 } }))
