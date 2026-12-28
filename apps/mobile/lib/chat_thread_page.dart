@@ -930,11 +930,6 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         await WidgetsBinding.instance.endOfFrame;
       }
     }
-    if (key == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('That message is outside the loaded history window.')));
-      return;
-    }
     await Scrollable.ensureVisible(key.currentContext!,
       duration: const Duration(milliseconds: 350), alignment: 0.45,
       curve: Curves.easeInOut);
