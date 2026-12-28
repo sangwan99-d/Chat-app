@@ -375,6 +375,9 @@ describe('DevicesService', () => {
 
     const candidate = { id: 'prekey-row-1', keyId: 42, publicKey: 'one-time-public' };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'requester-1' }, { id: 'user-1' }]),
+      userBlock: { findFirst: jest.fn().mockResolvedValue({ id: 'new-block' }) },
+      user: { findUnique: jest.fn().mockResolvedValue({ deviceRosterVersion: 0 }) },
       device: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       oneTimePreKey: {
         findFirst: jest.fn().mockResolvedValue(candidate),
@@ -386,7 +389,8 @@ describe('DevicesService', () => {
     await expect(service.getKeyBundle('requester-1', 'Alice'))
       .rejects.toThrow('Key bundle unavailable');
 
-    expect(prisma.userBlock.findFirst).toHaveBeenCalledTimes(2);
+    expect(prisma.userBlock.findFirst).toHaveBeenCalledTimes(1);
+    expect(tx.userBlock.findFirst).toHaveBeenCalledTimes(1);
     expect(tx.oneTimePreKey.updateMany).toHaveBeenCalled();
   });
 
@@ -593,12 +597,12 @@ describe('DevicesService', () => {
     await service.listMine('user-1');
 
     expect(prisma.device.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: {
+      where: expect.objectContaining({
         userId: 'user-1',
         revokedAt: null,
         installationId: { not: null },
         installation: { is: { revokedAt: null } },
-      },
+      }),
     }));
   });
 

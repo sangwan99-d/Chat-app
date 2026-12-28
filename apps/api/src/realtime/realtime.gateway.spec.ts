@@ -817,6 +817,8 @@ describe('RealtimeGateway', () => {
     it('cancels a pending join when leave arrives during membership lookup', async () => {
       const client = socket('join-leave-race');
       client.data.userId = userId;
+      client.data.sessionFamilyId = 'family-1';
+      client.data.installationId = 'installation-1';
       client.data.disconnected = false;
       let releaseMembership: ((value: { id: string; conversation: { type: string } }) => void) | undefined;
       prisma.membership.findFirst.mockImplementationOnce(() => new Promise((resolve) => {

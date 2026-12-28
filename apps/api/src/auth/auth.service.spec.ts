@@ -57,7 +57,7 @@ describe('AuthService refresh and logout', () => {
     expect(result.refreshToken).not.toBe('r'.repeat(64));
     expect(result.refreshTokenExpiresAt).toBeTruthy();
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(transactionClient.$queryRaw).toHaveBeenCalled();
+    expect(transactionClients[0].$queryRaw).toHaveBeenCalled();
     // The account lock must be acquired before touching the installation or
     // claiming the old token; otherwise password changes/logout can interleave.
     expect(transactionClient.$queryRaw.mock.invocationCallOrder[0])
@@ -95,9 +95,9 @@ describe('AuthService refresh and logout', () => {
   });
 
   it('does not rotate a refresh token if installation revocation wins the race', async () => {
-    let transactionClient: any;
+    const transactionClients: any[] = [];
     prisma.$transaction.mockImplementation((callback: (tx: any) => unknown) => {
-      transactionClient = {
+      const transactionClient = {
         $queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]),
         clientInstallation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
         refreshSession: {
@@ -105,12 +105,13 @@ describe('AuthService refresh and logout', () => {
           create: prisma.refreshSession.create,
         },
       };
+      transactionClients.push(transactionClient);
       return callback(transactionClient);
     });
 
     await expect(service.refresh('r'.repeat(64))).rejects.toBeInstanceOf(UnauthorizedException);
 
-    expect(transactionClient.clientInstallation.updateMany).toHaveBeenCalledWith({
+    expect(transactionClients[0].clientInstallation.updateMany).toHaveBeenCalledWith({
       where: { id: 'installation-1', userId: 'user-1', revokedAt: null },
       data: { lastSeenAt: expect.any(Date) },
     });

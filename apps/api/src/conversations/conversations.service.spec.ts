@@ -67,8 +67,8 @@ describe('ConversationsService group management', () => {
   it('updates archive and mute preferences only for the caller active membership', async () => {
     prisma.membership.findFirst
       .mockResolvedValueOnce({ id: 'membership-2', archivedAt: null, mutedUntil: null, pinnedAt: null })
-      .mockResolvedValueOnce({ archivedAt: new Date('2026-12-06T12:00:00.000Z'), mutedUntil: new Date('2027-12-06T20:00:00.000Z'), pinnedAt: null });
-    await expect(service.updatePreferences(ownerId, conversationId, true, '2026-12-06T20:00:00.000Z')).resolves.toMatchObject({ preferences: { archived: true } });
+      .mockResolvedValueOnce({ archivedAt: new Date('2026-12-28T12:00:00.000Z'), mutedUntil: new Date('2027-12-28T20:00:00.000Z'), pinnedAt: null });
+    await expect(service.updatePreferences(ownerId, conversationId, true, '2027-12-28T20:00:00.000Z')).resolves.toMatchObject({ preferences: { archived: true } });
     expect(prisma.membership.findFirst).toHaveBeenCalledWith({ where: { conversationId, userId: ownerId, leftAt: null }, select: { id: true, archivedAt: true, mutedUntil: true, pinnedAt: true } });
     expect(prisma.membership.updateMany).toHaveBeenCalledWith({ where: { id: 'membership-2', conversationId, userId: ownerId, leftAt: null }, data: { archivedAt: expect.any(Date), mutedUntil: expect.any(Date) } });
   });
@@ -369,6 +369,9 @@ describe('ConversationsService group management', () => {
   });
 
   it('returns without writing when a member already has the requested role', async () => {
+    prisma.membership.findFirst
+      .mockResolvedValueOnce({ id: 'actor-membership', role: MemberRole.OWNER })
+      .mockResolvedValueOnce({ id: 'target-membership', userId: 'user-2', role: MemberRole.MEMBER });
     await expect(service.updateGroupMemberRole(ownerId, conversationId, 'alice', MemberRole.MEMBER))
       .resolves.toEqual({ updated: false, username: 'alice', role: MemberRole.MEMBER });
     expect(prisma.membership.update).not.toHaveBeenCalled();

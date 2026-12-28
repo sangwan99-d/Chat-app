@@ -352,6 +352,7 @@ describe('MlsRelayService', () => {
   });
 
   it('rejects an unknown pagination cursor without querying event pages', async () => {
+    config.get.mockReturnValue('true');
     tx.$queryRaw.mockReset().mockResolvedValueOnce([{ id: 'membership-1' }]);
     tx.mlsRelayEvent.findFirst.mockResolvedValueOnce(null);
     await expect(service.list('user-1', 'conversation-1', 'missing-cursor'))
