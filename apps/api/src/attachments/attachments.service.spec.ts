@@ -53,7 +53,8 @@ describe('AttachmentsService MVP transfer', () => {
     const tx = {
       $queryRaw: jest.fn()
         .mockResolvedValueOnce([{ id: 'member' }])
-        .mockResolvedValueOnce([{ id: userId }]),
+        .mockResolvedValueOnce([{ id: userId }])
+        .mockResolvedValueOnce([{ bytes: 0n }]),
       attachment: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { sizeBytes: BigInt(500 * 1024 * 1024 - 128) } }),
         create: jest.fn().mockResolvedValue({
