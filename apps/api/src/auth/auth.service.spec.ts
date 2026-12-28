@@ -57,7 +57,7 @@ describe('AuthService refresh and logout', () => {
     expect(result.refreshToken).not.toBe('r'.repeat(64));
     expect(result.refreshTokenExpiresAt).toBeTruthy();
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(transactionClients[0].$queryRaw).toHaveBeenCalled();
+    expect(transactionClient.$queryRaw).toHaveBeenCalled();
     // The account lock must be acquired before touching the installation or
     // claiming the old token; otherwise password changes/logout can interleave.
     expect(transactionClient.$queryRaw.mock.invocationCallOrder[0])
@@ -134,7 +134,7 @@ describe('AuthService refresh and logout', () => {
       data: { revokedAt: expect.any(Date) },
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(transactionClients[0].$queryRaw).toHaveBeenCalled();
+    expect(transactionClient.$queryRaw).toHaveBeenCalled();
   });
 
   it('rejects refresh tokens associated with a revoked installation', async () => {
