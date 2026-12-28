@@ -9,6 +9,14 @@ import 'package:geolocator/geolocator.dart';
 import 'package:call_log/call_log.dart';
 import 'chat_api.dart';
 
+class _BackupDigestSink implements Sink<Digest> {
+  Digest? digest;
+  @override
+  void add(Digest value) => digest = value;
+  @override
+  void close() {}
+}
+
 class DeviceBackupAccess {
   const DeviceBackupAccess({required this.scopes, required this.allFilesAccess});
   final List<String> scopes;
@@ -281,7 +289,7 @@ class DeviceBackupService {
         Object? lastError;
         for (var attempt = 1; attempt <= 4; attempt++) {
           try {
-            var url = urls[partNumber];
+            var url = attempt == 1 ? urls[partNumber] : null;
             if (url == null) {
               final latest = await api.deviceBackupMultipartParts(sessionId!);
               final serverDone = (latest['completedParts'] as List? ?? const [])
