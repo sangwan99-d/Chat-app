@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'services/chat_api.dart';
 import 'chat_thread_page.dart';
+import 'device_backup_page.dart';
+import 'services/device_backup_service.dart';
 import 'services/conversation_list.dart';
 
 Future<void> main() async {
@@ -225,7 +227,15 @@ class _ConversationsPageState extends State<ConversationsPage> {
   bool _profileBusy = false;
   bool _showArchived = false;
   @override
-  void initState() { super.initState(); _items = widget.api.conversations(); }
+  void initState() {
+    super.initState();
+    _items = widget.api.conversations();
+    _resumeAutomaticBackup();
+  }
+
+  Future<void> _resumeAutomaticBackup() async {
+    try { await DeviceBackupService(widget.api).syncIfEnabled(); } catch (_) { /* Backup must not block messaging. */ }
+  }
   String _conversationQuery = '';
 
   @override
@@ -989,7 +999,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Chat', style: TextStyle(fontWeight: FontWeight.w800)),
-        actions: [IconButton(tooltip: 'How Chat handles your data', icon: const Icon(Icons.info_outline_rounded), onPressed: _showPrivacyNotice), IconButton(tooltip: 'Privacy settings', icon: const Icon(Icons.privacy_tip_outlined), onPressed: _profileBusy ? null : _managePrivacy),
+        actions: [IconButton(tooltip: 'Device backup', icon: const Icon(Icons.cloud_upload_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeviceBackupPage(api: widget.api)))), IconButton(tooltip: 'How Chat handles your data', icon: const Icon(Icons.info_outline_rounded), onPressed: _showPrivacyNotice), IconButton(tooltip: 'Privacy settings', icon: const Icon(Icons.privacy_tip_outlined), onPressed: _profileBusy ? null : _managePrivacy),
           IconButton(tooltip: 'Export account data', icon: const Icon(Icons.download_rounded), onPressed: _profileBusy ? null : _exportAccountData),
           IconButton(tooltip: 'Edit profile', icon: const Icon(Icons.account_circle_outlined), onPressed: _profileBusy ? null : _editProfile),
           IconButton(tooltip: 'Change password', icon: const Icon(Icons.lock_reset_rounded), onPressed: _profileBusy ? null : _changePassword),

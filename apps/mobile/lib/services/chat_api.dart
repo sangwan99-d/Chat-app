@@ -635,6 +635,55 @@ class ChatApi {
   }
 
 
+
+  Future<Map<String, dynamic>> deviceBackupStatus() => _request('GET', '/backups/status');
+
+  Future<Map<String, dynamic>> saveDeviceBackupConsent({
+    required List<String> scopes,
+    required String consentVersion,
+  }) => _request('POST', '/backups/consent', body: {
+    'scopes': scopes,
+    'consentVersion': consentVersion,
+  });
+
+  Future<void> revokeDeviceBackupConsent() async {
+    await _request('DELETE', '/backups/consent');
+  }
+
+  Future<Map<String, dynamic>> uploadDeviceBackupObject({
+    required String category,
+    required String sha256Hex,
+    required DateTime modifiedAt,
+    required String fileName,
+    required List<int> bytes,
+  }) async {
+    if (bytes.isEmpty || bytes.length > 25 * 1024 * 1024) {
+      throw const ChatApiException('Backup object must be between 1 byte and 25 MiB.');
+    }
+    Future<http.Response> send() async {
+      final token = await tokenStore.read();
+      if (_loggingOut || token == null || token.isEmpty) {
+        throw const ChatApiException('Sign in again to continue device backup.');
+      }
+      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/backups/objects'))
+        ..followRedirects = false
+        ..headers['Accept'] = 'application/json'
+        ..headers['Authorization'] = 'Bearer $token'
+        ..fields['category'] = category
+        ..fields['sha256'] = sha256Hex
+        ..fields['modifiedAt'] = modifiedAt.toUtc().toIso8601String()
+        ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
+      final streamed = await _client.send(request).timeout(const Duration(minutes: 2));
+      return http.Response.fromStream(streamed);
+    }
+    var response = await send();
+    if (response.statusCode == 401 && await _rotateRefreshToken()) {
+      response = await send();
+    }
+    if (response.statusCode == 401) await tokenStore.clear();
+    return _decodeResponse(response);
+  }
+
   /// Reserves private object storage for a file shared in a conversation.
   Future<Map<String, dynamic>> createAttachmentUpload({
     required String conversationId,

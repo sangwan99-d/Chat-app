@@ -98,6 +98,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --platforms=android,ios,web,windows,macos,linux .
+      - run: bash tool/patch_android_manifest.sh
       - run: flutter pub get
       - run: flutter build apk --debug
       - run: flutter build web
