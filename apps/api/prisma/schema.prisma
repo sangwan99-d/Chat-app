@@ -70,6 +70,7 @@ model User {
   messageReactions Reaction[]
   pinnedMessages   Message[] @relation("MessagePinnedBy")
   uploadedAttachments Attachment[]
+  attachmentUploadSessions AttachmentUploadSession[]
   mlsRelayEvents MlsRelayEvent[]
   claimedMlsKeyPackages MlsKeyPackage[] @relation("MlsKeyPackageClaimant")
   deviceBackupConsents DeviceBackupConsent[]
@@ -169,6 +170,7 @@ model Conversation {
   memberships Membership[]
   messages    Message[]
   attachments Attachment[]
+  attachmentUploadSessions AttachmentUploadSession[]
   mlsRelayEvents MlsRelayEvent[]
 }
 
@@ -252,6 +254,24 @@ model OutboxEvent {
   createdAt     DateTime @default(now())
 
   @@index([processedAt, nextAttemptAt, createdAt])
+}
+
+model AttachmentUploadSession {
+  id             String       @id @db.Uuid
+  conversationId String       @db.Uuid
+  uploaderId     String       @db.Uuid
+  objectKey      String       @unique @db.VarChar(128)
+  uploadId       String?      @unique @db.Text
+  sizeBytes      BigInt
+  partSizeBytes  Int
+  partCount      Int
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  uploader       User         @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  @@index([uploaderId, expiresAt])
+  @@index([expiresAt])
 }
 
 model Attachment {
