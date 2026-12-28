@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Get, Post, UploadedFile, UseGuards, UseInterceptors,
+  Body, Controller, Delete, Get, Param, Post, Query, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
@@ -19,6 +19,17 @@ export class DeviceBackupsController {
   @Get('status')
   status(@CurrentUser() user: AuthenticatedUser) {
     return this.backups.status(user.id, user.installationId);
+  }
+
+  @Get('objects')
+  listObjects(@CurrentUser() user: AuthenticatedUser, @Query('cursor') cursor?: string) {
+    return this.backups.listObjects(user.id, user.installationId, cursor);
+  }
+
+  @Delete('objects/:id')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  deleteObject(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.backups.deleteObject(user.id, user.installationId, id);
   }
 
   @Post('consent')
