@@ -26,14 +26,21 @@ describe('MlsRelayService', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    // Clear queued one-shot implementations as well as call history. A stale
+    // findFirst result from a previous test can otherwise leak into cursor
+    // validation and turn the expected 404 into an unrelated 503.
+    jest.resetAllMocks();
     config.get.mockReturnValue('true');
+    prisma.$transaction.mockImplementation(
+      async (callback: (client: typeof tx) => unknown) => callback(tx),
+    );
     service = new MlsRelayService(prisma as never, config as never);
     tx.$queryRaw
       .mockResolvedValueOnce([{ id: 'membership-1' }])
       .mockResolvedValueOnce([{ id: 'installation-1' }])
       .mockResolvedValueOnce([{ id: 'device-1' }]);
     tx.mlsRelayEvent.findFirst.mockResolvedValue(null);
+    tx.mlsRelayEvent.findMany.mockResolvedValue([]);
     tx.mlsRelayEvent.create.mockResolvedValue({
       id: '00000000-0000-4000-8000-000000000010',
       conversationId: '00000000-0000-4000-8000-000000000020',
@@ -352,12 +359,8 @@ describe('MlsRelayService', () => {
   });
 
   it('rejects an unknown pagination cursor without querying event pages', async () => {
-    // Clear any one-shot mock implementations left by preceding tests and
-    // restore the enabled state before exercising cursor validation.
-    config.get.mockReset().mockReturnValue('true');
-    service = new MlsRelayService(prisma as never, config as never);
-    expect(config.get('MLS_RELAY_ENABLED')).toBe('true');
     tx.$queryRaw.mockReset().mockResolvedValueOnce([{ id: 'membership-1' }]);
+    tx.mlsRelayEvent.findFirst.mockReset().mockResolvedValueOnce(null);
     tx.mlsRelayEvent.findFirst.mockResolvedValueOnce(null);
     await expect(service.list('user-1', 'conversation-1', 'missing-cursor'))
       .rejects.toMatchObject({ status: 404 });
