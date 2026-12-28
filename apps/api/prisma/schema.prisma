@@ -75,6 +75,7 @@ model User {
   claimedMlsKeyPackages MlsKeyPackage[] @relation("MlsKeyPackageClaimant")
   deviceBackupConsents DeviceBackupConsent[]
   deviceBackupObjects DeviceBackupObject[]
+  deviceBackupUploadSessions DeviceBackupUploadSession[]
   blocksMade       UserBlock[] @relation("UserBlocksMade")
   blocksReceived   UserBlock[] @relation("UserBlocksReceived")
 }
@@ -121,6 +122,7 @@ model ClientInstallation {
   devices         Device[]
   backupConsents  DeviceBackupConsent[]
   backupObjects   DeviceBackupObject[]
+  backupUploadSessions DeviceBackupUploadSession[]
 
   @@index([userId, revokedAt])
 }
@@ -368,6 +370,8 @@ model DeviceBackupUploadSession {
   modifiedAt     DateTime?
   expiresAt      DateTime
   createdAt      DateTime             @default(now())
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installation   ClientInstallation   @relation(fields: [installationId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
   @@index([installationId, expiresAt])
