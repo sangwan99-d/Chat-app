@@ -808,7 +808,7 @@ class ChatApi {
       final response = await _client.send(request).timeout(const Duration(minutes: 3));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ChatApiException('Attachment part upload failed (${response.statusCode}).',
-          retryable: response.statusCode == 408 || response.statusCode == 429 || response.statusCode >= 500);
+          retryable: response.statusCode == 403 || response.statusCode == 408 || response.statusCode == 429 || response.statusCode >= 500);
       }
       await response.stream.drain<void>();
     } on ChatApiException {
