@@ -45,7 +45,7 @@ if 'isCoreLibraryDesugaringEnabled' not in text:
 if 'desugar_jdk_libs' not in text:
     text, count = re.subn(r'(dependencies\s*\{)', r'\1\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', text, count=1)
     if count == 0:
-        raise SystemExit('Could not find dependencies block in Android Gradle Kotlin DSL')
+        text += '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
 path.write_text(text)
 PY
 else
