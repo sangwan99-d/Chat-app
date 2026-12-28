@@ -12,6 +12,7 @@ class DeviceBackupPage extends StatefulWidget {
 
 class _DeviceBackupPageState extends State<DeviceBackupPage> {
   late Future<Map<String, dynamic>> _status;
+  late Future<List<Map<String, dynamic>>> _objects;
   bool _busy = false;
   String? _message;
 
@@ -19,11 +20,13 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
   void initState() {
     super.initState();
     _status = widget.api.deviceBackupStatus();
+    _objects = widget.api.deviceBackupObjects();
   }
 
   Future<void> _refresh() async {
     final next = widget.api.deviceBackupStatus();
-    setState(() => _status = next);
+    final objects = widget.api.deviceBackupObjects();
+    setState(() { _status = next; _objects = objects; });
     await next;
   }
 
@@ -67,6 +70,31 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
       await _refresh();
     } catch (error) {
       setState(() => _message = 'Backup scan failed: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _deleteObject(Map<String, dynamic> object) async {
+    final id = object['id'];
+    if (id is! String) return;
+    final name = object['originalName'] is String ? object['originalName'] as String : 'this backup item';
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Delete backup copy?'),
+      content: Text('Delete "$name" from the home server? The original file on this device will not be changed.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+      ],
+    ));
+    if (confirmed != true || !mounted) return;
+    setState(() { _busy = true; _message = 'Deleting server copy…'; });
+    try {
+      await widget.api.deleteDeviceBackupObject(id);
+      setState(() => _message = 'Backup copy deleted from the home server.');
+      await _refresh();
+    } catch (error) {
+      setState(() => _message = 'Could not delete backup copy: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -129,6 +157,47 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
             subtitle: Text('Backup data is never restored or copied from the home server to your device.')),
           const ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('Accessible files only'),
             subtitle: Text('Android does not allow ordinary apps to read other apps’ private databases or create a full device image. Location collection requires background-location permission; call-log access depends on Android permission and distribution policy.')),
+          const SizedBox(height: 18),
+          Text('Stored backup copies', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _objects,
+            builder: (context, objectSnapshot) {
+              if (objectSnapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator());
+              }
+              if (objectSnapshot.hasError) {
+                return Text('Could not load stored copies: ${objectSnapshot.error}');
+              }
+              final objects = objectSnapshot.data ?? const <Map<String, dynamic>>[];
+              if (objects.isEmpty) return const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.inventory_2_outlined),
+                title: Text('No stored backup copies for this device yet.'),
+              );
+              return Column(children: objects.map((object) {
+                final size = (object['sizeBytes'] as num?)?.toInt() ?? 0;
+                final category = object['category'] is String ? object['category'] as String : 'BACKUP';
+                final name = object['originalName'] is String ? object['originalName'] as String : 'Backup item';
+                final date = object['createdAt'] is String
+                  ? DateTime.tryParse(object['createdAt'] as String)?.toLocal() : null;
+                final subtitle = '${(size / (1024 * 1024)).toStringAsFixed(2)} MiB'
+                  '${date == null ? '' : ' • ${date.toString().substring(0, 16)}'}';
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(category == 'LOCATION' ? Icons.location_on_outlined
+                    : category == 'CALL_LOG' ? Icons.call_outlined : Icons.insert_drive_file_outlined),
+                  title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('$category • $subtitle'),
+                  trailing: IconButton(
+                    tooltip: 'Delete server copy',
+                    onPressed: _busy ? null : () => _deleteObject(object),
+                    icon: const Icon(Icons.delete_outline_rounded),
+                  ),
+                );
+              }).toList());
+            },
+          ),
           if (_message != null) Padding(padding: const EdgeInsets.all(12), child: Text(_message!)),
           if (_busy) const LinearProgressIndicator(),
           if (snapshot.hasError) Text('Could not load backup status: ${snapshot.error}'),
