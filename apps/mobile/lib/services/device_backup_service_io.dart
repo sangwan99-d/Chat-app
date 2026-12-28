@@ -262,7 +262,9 @@ class DeviceBackupService {
     if (saved['sha256'] != sha256Hex || saved['sizeBytes'] != size) {
       throw StateError('Saved backup session does not match the current file.');
     }
-    session = await api.deviceBackupMultipartParts(sessionId);
+    final activeSessionId = sessionId;
+    if (activeSessionId == null) throw StateError('Backup upload session could not be restored.');
+    session = await api.deviceBackupMultipartParts(activeSessionId);
     final partSize = session['partSizeBytes'] as int? ?? backupPartBytes;
     final partCount = session['partCount'] as int? ?? (size / backupPartBytes).ceil();
     if (partSize != backupPartBytes || partCount != (size / partSize).ceil()) {
@@ -292,7 +294,7 @@ class DeviceBackupService {
           try {
             var url = attempt == 1 ? urls[partNumber] : null;
             if (url == null) {
-              final latest = await api.deviceBackupMultipartParts(sessionId!);
+              final latest = await api.deviceBackupMultipartParts(activeSessionId);
               final serverDone = (latest['completedParts'] as List? ?? const [])
                   .whereType<Map>().any((item) => item['partNumber'] == partNumber);
               if (serverDone) { completed.add(partNumber); break; }
@@ -338,12 +340,12 @@ class DeviceBackupService {
     digestInput.close();
     if (readBytes != size || partNumber - 1 != partCount ||
         digestSink.digest?.toString() != sha256Hex) {
-      await api.abortDeviceBackupMultipartUpload(sessionId);
+      await api.abortDeviceBackupMultipartUpload(activeSessionId);
       journal.remove(file.path);
       await _saveManifest(manifestFile, {'_multipartUploads': journal});
       throw StateError('Backup file changed or could not be read completely.');
     }
-    await api.completeDeviceBackupMultipartUpload(sessionId!);
+    await api.completeDeviceBackupMultipartUpload(activeSessionId);
   }
 
   Future<void> _saveManifest(File file, Map<String, dynamic> data) async {
