@@ -123,6 +123,7 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
         final data = snapshot.data ?? const <String, dynamic>{};
         final enabled = data['enabled'] == true;
         final used = (data['usedBytes'] as num?)?.toInt() ?? 0;
+        final reserved = (data['reservedBytes'] as num?)?.toInt() ?? 0;
         final quota = (data['quotaBytes'] as num?)?.toInt() ?? 0;
         return ListView(padding: const EdgeInsets.all(20), children: [
           Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(
@@ -137,9 +138,9 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
                 : 'After you grant Android permissions, Chat scans supported accessible folders and streams files up to 500 MiB each to private home-server storage. No individual file selection is required.'),
               const SizedBox(height: 16),
               if (quota > 0) ...[
-                LinearProgressIndicator(value: (used / quota).clamp(0.0, 1.0).toDouble()),
+                LinearProgressIndicator(value: ((used + reserved) / quota).clamp(0.0, 1.0).toDouble()),
                 const SizedBox(height: 8),
-                Text('${(used / (1024 * 1024)).toStringAsFixed(1)} MiB of ${(quota / (1024 * 1024)).toStringAsFixed(0)} MiB used'),
+                Text('${(used / (1024 * 1024)).toStringAsFixed(1)} MiB stored · ${(reserved / (1024 * 1024)).toStringAsFixed(1)} MiB uploading · ${(quota / (1024 * 1024)).toStringAsFixed(0)} MiB quota'),
               ],
               const SizedBox(height: 14),
               if (!enabled) FilledButton.icon(onPressed: _busy ? null : _enable,
