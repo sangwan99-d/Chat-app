@@ -352,7 +352,11 @@ describe('MlsRelayService', () => {
   });
 
   it('rejects an unknown pagination cursor without querying event pages', async () => {
-    config.get.mockImplementation(() => 'true');
+    // Clear any one-shot mock implementations left by preceding tests and
+    // restore the enabled state before exercising cursor validation.
+    config.get.mockReset().mockReturnValue('true');
+    service = new MlsRelayService(prisma as never, config as never);
+    expect(config.get('MLS_RELAY_ENABLED')).toBe('true');
     tx.$queryRaw.mockReset().mockResolvedValueOnce([{ id: 'membership-1' }]);
     tx.mlsRelayEvent.findFirst.mockResolvedValueOnce(null);
     await expect(service.list('user-1', 'conversation-1', 'missing-cursor'))
