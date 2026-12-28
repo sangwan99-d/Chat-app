@@ -158,7 +158,7 @@ class MultipartAttachmentUploader {
       }
       await api.completeMultipartAttachmentUpload(
         conversationId: conversationId,
-        attachmentId: sessionId,
+        attachmentId: activeSessionId,
       );
       return digest;
     } catch (_) {
