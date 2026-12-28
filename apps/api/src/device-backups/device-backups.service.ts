@@ -320,12 +320,19 @@ export class DeviceBackupsService {
           await tx.deviceBackupUploadSession.deleteMany({ where: { id: session.id } });
           return duplicate;
         }
-        const usage = await tx.deviceBackupObject.aggregate({
-          where: { userId, deletedAt: null }, _sum: { sizeBytes: true },
-        });
+        const [usage, reserved] = await Promise.all([
+          tx.deviceBackupObject.aggregate({
+            where: { userId, deletedAt: null }, _sum: { sizeBytes: true },
+          }),
+          tx.deviceBackupUploadSession.aggregate({
+            where: { userId, id: { not: session.id }, expiresAt: { gt: new Date() } },
+            _sum: { sizeBytes: true },
+          }),
+        ]);
         const quotaValue = Number(this.config.get<string>('BACKUP_USER_QUOTA_BYTES') ?? DEFAULT_USER_QUOTA_BYTES);
         const quota = Number.isSafeInteger(quotaValue) && quotaValue > 0 ? quotaValue : DEFAULT_USER_QUOTA_BYTES;
-        if (Number(usage._sum.sizeBytes ?? 0n) + Number(session.sizeBytes) > quota) {
+        if (Number(usage._sum.sizeBytes ?? 0n) +
+            Number(reserved._sum.sizeBytes ?? 0n) + Number(session.sizeBytes) > quota) {
           throw new ConflictException('Home-server backup quota reached.');
         }
         const created = await tx.deviceBackupObject.create({
@@ -337,6 +344,9 @@ export class DeviceBackupsService {
         await tx.deviceBackupUploadSession.deleteMany({ where: { id: session.id } });
         return created;
       });
+      if (record.id !== session.id) {
+        await this.storage.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: session.objectKey })).catch(() => undefined);
+      }
       return { status: 'stored' as const, ...record, sizeBytes: Number(record.sizeBytes) };
     } catch (error) {
       if (error instanceof ConflictException || error instanceof ForbiddenException) throw error;
