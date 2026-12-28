@@ -74,7 +74,8 @@ export class AttachmentsService {
         ] },
         _sum: { sizeBytes: true },
       });
-      const used = Number(usage._sum.sizeBytes ?? 0n);
+      const activeSessions = await tx.$queryRaw<Array<{ bytes: bigint }>>`SELECT COALESCE(SUM("sizeBytes"), 0)::bigint AS "bytes" FROM "AttachmentUploadSession" WHERE "uploaderId" = ${userId}::uuid AND "expiresAt" > NOW()`;
+      const used = Number(usage._sum.sizeBytes ?? 0n) + Number(activeSessions[0]?.bytes ?? 0n);
       if (used + sizeBytes > USER_QUOTA_BYTES) {
         throw new ConflictException('Your file storage quota has been reached.');
       }
@@ -150,14 +151,19 @@ export class AttachmentsService {
           ${BigInt(sizeBytes)}, ${MULTIPART_PART_BYTES}, ${partCount}, ${expiresAt}, NOW())`;
     });
 
+    let initiatedUploadId: string | undefined;
     try {
       const created = await this.s3.send(new CreateMultipartUploadCommand({
         Bucket: this.bucket, Key: objectKey, ContentType: 'application/octet-stream',
       }));
       if (!created.UploadId) throw new Error('Object storage did not return a multipart upload ID.');
+      initiatedUploadId = created.UploadId;
       await this.prisma.$executeRaw`UPDATE "AttachmentUploadSession"
         SET "uploadId" = ${created.UploadId} WHERE "id" = ${id}::uuid`;
     } catch {
+      if (initiatedUploadId) {
+        await this.s3.send(new AbortMultipartUploadCommand({ Bucket: this.bucket, Key: objectKey, UploadId: initiatedUploadId })).catch(() => undefined);
+      }
       await this.prisma.$executeRaw`DELETE FROM "AttachmentUploadSession" WHERE "id" = ${id}::uuid`.catch(() => undefined);
       throw new ServiceUnavailableException('Could not initialize resumable attachment storage.');
     }
