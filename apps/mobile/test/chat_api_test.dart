@@ -1577,6 +1577,22 @@ void main() {
     api.dispose();
   });
 
+  test('attachment download URL is requested through authenticated API', () async {
+    final store = MemoryTokenStore()..token = 'access-token';
+    final client = MockClient((request) async {
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/v1/conversations/conversation-1/attachments/attachment-1/download');
+      expect(request.headers['Authorization'], 'Bearer access-token');
+      return jsonResponse(200, {'downloadUrl': 'https://storage.example/object?signature=short-lived'});
+    });
+    final api = ChatApi(client: client, tokenStore: store,
+      baseUrl: 'https://chat.example/api/v1');
+    expect(await api.attachmentDownloadUrl(
+      conversationId: 'conversation-1', attachmentId: 'attachment-1',
+    ), startsWith('https://storage.example/'));
+    api.dispose();
+  });
+
   test('new client message IDs use the accepted safe UUID format', () {
     final api = ChatApi(
       client: MockClient((_) async => http.Response('{}', 200)),
