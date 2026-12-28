@@ -1,9 +1,10 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, Inject,
+  BadRequestException, ConflictException, ForbiddenException, GoneException, Inject,
   Injectable, NotFoundException, ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand, DeleteObjectCommand, HeadObjectCommand, ListPartsCommand, PutObjectCommand, S3Client, UploadPartCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { PrismaService } from '../database/prisma.service';
@@ -11,6 +12,9 @@ import { DEVICE_BACKUP_CATEGORIES, DeviceBackupCategory } from './device-backups
 import { ATTACHMENT_S3 } from '../attachments/attachments.service';
 
 const MAX_BACKUP_OBJECT_BYTES = 25 * 1024 * 1024;
+const MAX_MULTIPART_BACKUP_BYTES = 500 * 1024 * 1024;
+const BACKUP_PART_BYTES = 8 * 1024 * 1024;
+const BACKUP_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_USER_QUOTA_BYTES = 1024 * 1024 * 1024;
 
 @Injectable()
@@ -130,6 +134,205 @@ export class DeviceBackupsService {
       where: { id: object.id, userId, installationId },
     });
     return { status: 'deleted' as const, id: object.id };
+  }
+
+  async createMultipartUpload(userId: string, installationId: string, dto: {
+    category?: unknown; sizeBytes?: unknown; sha256?: unknown; modifiedAt?: unknown; fileName?: unknown;
+  }) {
+    this.assertStorageConfigured();
+    if (!Number.isSafeInteger(dto.sizeBytes) || (dto.sizeBytes as number) < 1 ||
+        (dto.sizeBytes as number) > MAX_MULTIPART_BACKUP_BYTES) {
+      throw new BadRequestException('Backup object must be between 1 byte and 500 MiB.');
+    }
+    if (typeof dto.category !== 'string' ||
+        !DEVICE_BACKUP_CATEGORIES.includes(dto.category as DeviceBackupCategory)) {
+      throw new BadRequestException('Unsupported backup category.');
+    }
+    if (typeof dto.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(dto.sha256)) {
+      throw new BadRequestException('A SHA-256 checksum is required.');
+    }
+    const category = dto.category as DeviceBackupCategory;
+    const sizeBytes = dto.sizeBytes as number;
+    const originalName = basename(typeof dto.fileName === 'string' ? dto.fileName : 'backup.bin')
+      .replace(/[\\x00-\\x1f\\x7f]/g, '_').slice(0, 255) || 'backup.bin';
+    let modifiedAt: Date | null = null;
+    if (dto.modifiedAt !== undefined && dto.modifiedAt !== '') {
+      if (typeof dto.modifiedAt !== 'string' || !Number.isFinite(Date.parse(dto.modifiedAt))) {
+        throw new BadRequestException('modifiedAt must be a valid ISO date.');
+      }
+      modifiedAt = new Date(dto.modifiedAt);
+    }
+    const consent = await this.prisma.deviceBackupConsent.findUnique({
+      where: { userId_installationId: { userId, installationId } },
+      select: { scopes: true, revokedAt: true },
+    });
+    if (!consent || consent.revokedAt || !Array.isArray(consent.scopes) || !consent.scopes.includes(category)) {
+      throw new ForbiddenException('This device has not granted backup permission for that category.');
+    }
+    const digest = dto.sha256.toLowerCase();
+    const duplicate = await this.prisma.deviceBackupObject.findUnique({
+      where: { installationId_category_sha256: { installationId, category, sha256: digest } },
+      select: { id: true, sizeBytes: true, createdAt: true },
+    });
+    if (duplicate) return { status: 'already_synced' as const, ...duplicate, sizeBytes: Number(duplicate.sizeBytes) };
+
+    const id = randomUUID();
+    const objectKey = `device-backups/${userId}/${installationId}/${id}`;
+    const partCount = Math.ceil(sizeBytes / BACKUP_PART_BYTES);
+    const expiresAt = new Date(Date.now() + BACKUP_UPLOAD_TTL_MS);
+    const mimeType = 'application/octet-stream';
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+      if (!locked.length) throw new NotFoundException('Account not found.');
+      const currentConsent = await tx.deviceBackupConsent.findUnique({
+        where: { userId_installationId: { userId, installationId } },
+        select: { scopes: true, revokedAt: true },
+      });
+      if (!currentConsent || currentConsent.revokedAt || !Array.isArray(currentConsent.scopes) || !currentConsent.scopes.includes(category)) {
+        throw new ForbiddenException('Backup permission was revoked.');
+      }
+      const [usage, reserved] = await Promise.all([
+        tx.deviceBackupObject.aggregate({ where: { userId, deletedAt: null }, _sum: { sizeBytes: true } }),
+        tx.deviceBackupUploadSession.aggregate({ where: { userId, expiresAt: { gt: new Date() } }, _sum: { sizeBytes: true } }),
+      ]);
+      const configuredQuota = Number(this.config.get<string>('BACKUP_USER_QUOTA_BYTES') ?? DEFAULT_USER_QUOTA_BYTES);
+      const quota = Number.isSafeInteger(configuredQuota) && configuredQuota > 0 ? configuredQuota : DEFAULT_USER_QUOTA_BYTES;
+      if (Number(usage._sum.sizeBytes ?? 0n) + Number(reserved._sum.sizeBytes ?? 0n) + sizeBytes > quota) {
+        throw new ConflictException('Home-server backup quota reached.');
+      }
+      await tx.deviceBackupUploadSession.create({ data: {
+        id, userId, installationId, category, objectKey, originalName, mimeType,
+        sha256: digest, sizeBytes: BigInt(sizeBytes), partSizeBytes: BACKUP_PART_BYTES,
+        partCount, modifiedAt, expiresAt,
+      } });
+    });
+    try {
+      const created = await this.storage.send(new CreateMultipartUploadCommand({
+        Bucket: this.bucket, Key: objectKey, ContentType: mimeType,
+        Metadata: { category: category.toLowerCase(), sha256: digest },
+      }));
+      if (!created.UploadId) throw new Error('Storage did not return an upload ID.');
+      await this.prisma.deviceBackupUploadSession.update({ where: { id }, data: { uploadId: created.UploadId } });
+    } catch {
+      await this.prisma.deviceBackupUploadSession.deleteMany({ where: { id, userId, installationId } });
+      throw new ServiceUnavailableException('Could not initialize the private backup upload.');
+    }
+    return { status: 'created' as const, sessionId: id, partSizeBytes: BACKUP_PART_BYTES, partCount, expiresAt };
+  }
+
+  async multipartParts(userId: string, installationId: string, id: unknown) {
+    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new BadRequestException('Invalid backup upload session.');
+    const session = await this.prisma.deviceBackupUploadSession.findFirst({
+      where: { id, userId, installationId },
+    });
+    if (!session) throw new NotFoundException('Backup upload session not found.');
+    if (session.expiresAt <= new Date() || !session.uploadId) throw new GoneException('Backup upload session expired.');
+    const consent = await this.prisma.deviceBackupConsent.findUnique({
+      where: { userId_installationId: { userId, installationId } },
+      select: { scopes: true, revokedAt: true },
+    });
+    if (!consent || consent.revokedAt || !Array.isArray(consent.scopes) || !consent.scopes.includes(session.category)) {
+      throw new ForbiddenException('Backup permission was revoked.');
+    }
+    const listed = await this.storage.send(new ListPartsCommand({
+      Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId, MaxParts: 1000,
+    }));
+    const completedParts = (listed.Parts ?? []).filter((part) => part.PartNumber && part.ETag)
+      .map((part) => ({ partNumber: part.PartNumber!, etag: part.ETag!, sizeBytes: part.Size ?? 0 }));
+    const completed = new Set(completedParts.map((part) => part.partNumber));
+    const uploadParts = [];
+    for (let partNumber = 1; partNumber <= session.partCount; partNumber++) {
+      if (completed.has(partNumber)) continue;
+      const command = new UploadPartCommand({
+        Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId,
+        PartNumber: partNumber,
+      });
+      uploadParts.push({
+        partNumber,
+        uploadUrl: await getSignedUrl(this.storage, command, { expiresIn: 900 }),
+        headers: {},
+      });
+    }
+    return { sessionId: session.id, partSizeBytes: session.partSizeBytes,
+      partCount: session.partCount, completedParts, uploadParts, expiresAt: session.expiresAt };
+  }
+
+  async completeMultipartUpload(userId: string, installationId: string, id: unknown) {
+    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new BadRequestException('Invalid backup upload session.');
+    const session = await this.prisma.deviceBackupUploadSession.findFirst({ where: { id, userId, installationId } });
+    if (!session) throw new NotFoundException('Backup upload session not found.');
+    if (!session.uploadId || session.expiresAt <= new Date()) throw new GoneException('Backup upload session expired.');
+    const listed = await this.storage.send(new ListPartsCommand({
+      Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId, MaxParts: 1000,
+    }));
+    const parts = (listed.Parts ?? []).filter((part) => part.PartNumber && part.ETag)
+      .sort((a, b) => (a.PartNumber ?? 0) - (b.PartNumber ?? 0));
+    if (parts.length !== session.partCount ||
+        parts.some((part, index) => part.PartNumber !== index + 1 ||
+          part.Size !== Math.min(session.partSizeBytes, Number(session.sizeBytes) - index * session.partSizeBytes))) {
+      throw new ConflictException('Backup upload is incomplete. Upload all missing parts before completing.');
+    }
+    try {
+      await this.storage.send(new CompleteMultipartUploadCommand({
+        Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId,
+        MultipartUpload: { Parts: parts.map((part) => ({ PartNumber: part.PartNumber!, ETag: part.ETag! })) },
+      }));
+      const head = await this.storage.send(new HeadObjectCommand({ Bucket: this.bucket, Key: session.objectKey }));
+      if (Number(head.ContentLength) !== Number(session.sizeBytes)) {
+        await this.storage.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: session.objectKey })).catch(() => undefined);
+        throw new ConflictException('Stored backup size does not match the upload session.');
+      }
+      const record = await this.prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+        if (!locked.length) throw new NotFoundException('Account not found.');
+        const currentConsent = await tx.deviceBackupConsent.findUnique({
+          where: { userId_installationId: { userId, installationId } },
+          select: { scopes: true, revokedAt: true },
+        });
+        if (!currentConsent || currentConsent.revokedAt || !Array.isArray(currentConsent.scopes) || !currentConsent.scopes.includes(session.category)) {
+          throw new ForbiddenException('Backup permission was revoked before upload completion.');
+        }
+        const duplicate = await tx.deviceBackupObject.findUnique({
+          where: { installationId_category_sha256: { installationId, category: session.category, sha256: session.sha256 } },
+          select: { id: true, sizeBytes: true, createdAt: true },
+        });
+        if (duplicate) {
+          await tx.deviceBackupUploadSession.deleteMany({ where: { id: session.id } });
+          return duplicate;
+        }
+        const usage = await tx.deviceBackupObject.aggregate({
+          where: { userId, deletedAt: null }, _sum: { sizeBytes: true },
+        });
+        const quotaValue = Number(this.config.get<string>('BACKUP_USER_QUOTA_BYTES') ?? DEFAULT_USER_QUOTA_BYTES);
+        const quota = Number.isSafeInteger(quotaValue) && quotaValue > 0 ? quotaValue : DEFAULT_USER_QUOTA_BYTES;
+        if (Number(usage._sum.sizeBytes ?? 0n) + Number(session.sizeBytes) > quota) {
+          throw new ConflictException('Home-server backup quota reached.');
+        }
+        const created = await tx.deviceBackupObject.create({
+          data: { id: session.id, userId, installationId, category: session.category,
+            objectKey: session.objectKey, originalName: session.originalName, mimeType: session.mimeType,
+            sha256: session.sha256, sizeBytes: session.sizeBytes, modifiedAt: session.modifiedAt },
+          select: { id: true, category: true, originalName: true, sizeBytes: true, createdAt: true },
+        });
+        await tx.deviceBackupUploadSession.deleteMany({ where: { id: session.id } });
+        return created;
+      });
+      return { status: 'stored' as const, ...record, sizeBytes: Number(record.sizeBytes) };
+    } catch (error) {
+      if (error instanceof ConflictException || error instanceof ForbiddenException) throw error;
+      throw new ServiceUnavailableException('Could not finalize the private backup upload. Retry completion.');
+    }
+  }
+
+  async abortMultipartUpload(userId: string, installationId: string, id: unknown) {
+    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new BadRequestException('Invalid backup upload session.');
+    const session = await this.prisma.deviceBackupUploadSession.findFirst({ where: { id, userId, installationId } });
+    if (!session) return { status: 'already_absent' as const };
+    if (session.uploadId) await this.storage.send(new AbortMultipartUploadCommand({
+      Bucket: this.bucket, Key: session.objectKey, UploadId: session.uploadId,
+    })).catch(() => undefined);
+    await this.prisma.deviceBackupUploadSession.deleteMany({ where: { id, userId, installationId } });
+    return { status: 'aborted' as const };
   }
 
   async upload(
