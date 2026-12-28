@@ -17,6 +17,7 @@ This checklist separates repository implementation from release evidence. A chec
 - [x] Reactions, message pins, deletion tombstones, 15-minute sender-only text editing, per-user conversation preferences, and scoped conversation text search.
 - [x] Blocking and privacy controls, including membership-window-bounded account exports that redact deleted content and omit retained legacy payload bytes for deleted messages. Exports use a single repeatable-read database snapshot so concurrent membership changes cannot mix authorization windows and message data.
 - [x] Private MinIO/S3-compatible attachment upload/download path with limits, signed URLs, safe-integer size validation, UUID route validation, recoverable expired-upload and user-requested deletion cleanup, and 24-hour orphaned READY-upload reconciliation.
+- [x] Explicitly consented Android one-way device backup with category-scoped permissions, periodic WorkManager sync, per-installation quota and checksum validation, duplicate suppression, authenticated backup inventory, and per-object server-copy deletion.
 - [x] Local Docker Compose backend stack for PostgreSQL, Redis, MinIO, and the API.
 - [x] API container uses a non-root user, read-only root filesystem, dropped Linux capabilities, no-new-privileges, and a bounded temporary filesystem.
 - [x] API validates security-sensitive runtime configuration before opening its listener, loads local environment files before validation, and supports graceful SIGTERM/SIGINT shutdown hooks.
