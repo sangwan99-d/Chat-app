@@ -9,10 +9,10 @@ void main() {
   test('validates MLS relay event digest and preserves opaque bytes', () {
     final bytes = Uint8List.fromList([3, 4, 5]);
     final event = MlsRelayEvent(
-      id: 'event-uuid-000000000000000000000000',
-      conversationId: 'conversation-uuid-000000000000000000',
-      senderId: 'sender-uuid-000000000000000000000000',
-      senderDeviceId: 'device-uuid-0000000000000000000000000',
+      id: '00000000-0000-4000-8000-000000000011',
+      conversationId: '00000000-0000-4000-8000-000000000012',
+      senderId: '00000000-0000-4000-8000-000000000013',
+      senderDeviceId: '00000000-0000-4000-8000-000000000014',
       clientEventId: 'client_event_01',
       eventType: 'COMMIT',
       epoch: 7,
@@ -43,10 +43,10 @@ void main() {
 
   test('rejects a relay payload with a mismatched digest', () {
     expect(() => MlsRelayEvent(
-      id: 'event-uuid-000000000000000000000000',
-      conversationId: 'conversation-uuid-000000000000000000',
-      senderId: 'sender-uuid-000000000000000000000000',
-      senderDeviceId: 'device-uuid-0000000000000000000000000',
+      id: '00000000-0000-4000-8000-000000000011',
+      conversationId: '00000000-0000-4000-8000-000000000012',
+      senderId: '00000000-0000-4000-8000-000000000013',
+      senderDeviceId: '00000000-0000-4000-8000-000000000014',
       clientEventId: 'client_event_01',
       eventType: 'WELCOME',
       epoch: 0,
@@ -59,10 +59,10 @@ void main() {
   test('parses canonical wire payload from relay JSON', () {
     final bytes = Uint8List.fromList([8, 9]);
     final parsed = MlsRelayEvent.fromJson({
-      'id': 'event-uuid-000000000000000000000000',
-      'conversationId': 'conversation-uuid-000000000000000000',
-      'senderId': 'sender-uuid-000000000000000000000000',
-      'senderDeviceId': 'device-uuid-0000000000000000000000000',
+      'id': '00000000-0000-4000-8000-000000000011',
+      'conversationId': '00000000-0000-4000-8000-000000000012',
+      'senderId': '00000000-0000-4000-8000-000000000013',
+      'senderDeviceId': '00000000-0000-4000-8000-000000000014',
       'clientEventId': 'client_event_02',
       'eventType': 'WELCOME',
       'epoch': 0,

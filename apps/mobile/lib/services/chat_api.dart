@@ -1025,7 +1025,7 @@ class ChatApi {
     final response = await _send(method, path, body: body, authenticated: authenticated);
     if (response.statusCode == 401 && authenticated && allowRefresh &&
         await _rotateRefreshToken()) {
-      final retry = await _send(method, path, body: body, authenticated: true);
+      final retry = await _send(method, path, body: body, authenticated: true, allowDuringLogout: true);
       if (retry.statusCode == 401) await tokenStore.clear();
       return _decodeResponse(retry);
     }
@@ -1034,9 +1034,10 @@ class ChatApi {
   }
 
   Future<http.Response> _send(String method, String path,
-      {Map<String, dynamic>? body, bool authenticated = true}) async {
+      {Map<String, dynamic>? body, bool authenticated = true,
+      bool allowDuringLogout = false}) async {
     final token = authenticated ? await tokenStore.read() : null;
-    if (authenticated && _loggingOut) {
+    if (authenticated && _loggingOut && !allowDuringLogout) {
       throw const ChatApiException('This session is signing out.');
     }
     final headers = <String, String>{'Accept': 'application/json',
@@ -1049,11 +1050,11 @@ class ChatApi {
           .timeout(const Duration(seconds: 20));
       }
       if (method == 'PATCH') {
-        return await _client.patch(uri, headers: headers, body: jsonEncode(body))
+        return await _client.patch(uri, headers: headers, body: body == null ? null : jsonEncode(body))
           .timeout(const Duration(seconds: 20));
       }
       if (method == 'PUT') {
-        return await _client.put(uri, headers: headers, body: jsonEncode(body))
+        return await _client.put(uri, headers: headers, body: body == null ? null : jsonEncode(body))
           .timeout(const Duration(seconds: 20));
       }
       if (method == 'DELETE') {
