@@ -38,6 +38,16 @@ enum MlsRelayEventType {
   COMMIT
 }
 
+enum DeviceBackupCategory {
+  PHOTO
+  VIDEO
+  AUDIO
+  DOCUMENT
+  LOCATION
+  CALL_LOG
+  OTHER
+}
+
 model User {
   id             String           @id @default(uuid()) @db.Uuid
   username       String           @unique @db.VarChar(32)
@@ -62,6 +72,8 @@ model User {
   uploadedAttachments Attachment[]
   mlsRelayEvents MlsRelayEvent[]
   claimedMlsKeyPackages MlsKeyPackage[] @relation("MlsKeyPackageClaimant")
+  deviceBackupConsents DeviceBackupConsent[]
+  deviceBackupObjects DeviceBackupObject[]
   blocksMade       UserBlock[] @relation("UserBlocksMade")
   blocksReceived   UserBlock[] @relation("UserBlocksReceived")
 }
@@ -106,6 +118,8 @@ model ClientInstallation {
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshSessions RefreshSession[]
   devices         Device[]
+  backupConsents  DeviceBackupConsent[]
+  backupObjects   DeviceBackupObject[]
 
   @@index([userId, revokedAt])
 }
@@ -296,4 +310,45 @@ model MlsRelayEvent {
   @@unique([conversationId, clientEventId])
   @@index([conversationId, createdAt, id])
   @@index([createdAt])
+}
+
+/// Per-installation, explicit permission record for one-way device backup.
+model DeviceBackupConsent {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  installationId String   @db.Uuid
+  scopes         Json
+  consentVersion String   @db.VarChar(32)
+  acceptedAt     DateTime @default(now())
+  revokedAt      DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installation   ClientInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, installationId])
+  @@index([installationId, revokedAt])
+}
+
+/// Metadata only; backup bytes live in private S3-compatible storage on the
+/// operator's home server, never in PostgreSQL and never in another user's scope.
+model DeviceBackupObject {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  installationId String   @db.Uuid
+  category       DeviceBackupCategory
+  objectKey      String   @unique @db.VarChar(255)
+  originalName   String   @db.VarChar(255)
+  mimeType       String   @db.VarChar(128)
+  sha256         String   @db.Char(64)
+  sizeBytes      BigInt
+  modifiedAt     DateTime?
+  createdAt      DateTime @default(now())
+  deletedAt      DateTime?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installation   ClientInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+
+  @@unique([installationId, category, sha256])
+  @@index([userId, category, createdAt])
+  @@index([installationId, deletedAt])
 }

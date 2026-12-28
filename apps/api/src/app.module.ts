@@ -15,6 +15,7 @@ import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
 import { UsersModule } from './users/users.module';
 import { AttachmentsModule } from './attachments/attachments.module';
 import { MlsRelayModule } from './mls-relay/mls-relay.module';
+import { DeviceBackupsModule } from './device-backups/device-backups.module';
 import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
@@ -39,6 +40,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     RealtimeModule,
     AttachmentsModule,
     MlsRelayModule,
+    DeviceBackupsModule,
     ScheduleModule.forRoot(),
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -36,6 +36,6 @@ import { AttachmentsService, ATTACHMENT_PUBLIC_S3, ATTACHMENT_S3 } from './attac
     },
     AttachmentsService,
   ],
-  exports: [AttachmentsService],
+  exports: [AttachmentsService, ATTACHMENT_S3],
 })
 export class AttachmentsModule {}

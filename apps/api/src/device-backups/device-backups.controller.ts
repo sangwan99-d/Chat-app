@@ -1,0 +1,46 @@
+import {
+  Body, Controller, Delete, Get, Post, UploadedFile, UseGuards, UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { AuthenticatedUser, JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { DeviceBackupsService } from './device-backups.service';
+
+const MAX_BACKUP_OBJECT_BYTES = 25 * 1024 * 1024;
+
+type UploadedBackup = { buffer: Buffer; size: number; originalname: string; mimetype: string };
+
+@Controller('backups')
+@UseGuards(JwtAuthGuard)
+export class DeviceBackupsController {
+  constructor(private readonly backups: DeviceBackupsService) {}
+
+  @Get('status')
+  status(@CurrentUser() user: AuthenticatedUser) {
+    return this.backups.status(user.id, user.installationId);
+  }
+
+  @Post('consent')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  saveConsent(@CurrentUser() user: AuthenticatedUser, @Body() body: { scopes?: unknown; consentVersion?: unknown }) {
+    return this.backups.saveConsent(user.id, user.installationId, body.scopes, body.consentVersion);
+  }
+
+  @Delete('consent')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  revokeConsent(@CurrentUser() user: AuthenticatedUser) {
+    return this.backups.revokeConsent(user.id, user.installationId);
+  }
+
+  @Post('objects')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_BACKUP_OBJECT_BYTES, files: 1 } }))
+  upload(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: { category?: unknown; sha256?: unknown; modifiedAt?: unknown },
+    @UploadedFile() file?: UploadedBackup,
+  ) {
+    return this.backups.upload(user.id, user.installationId, body, file);
+  }
+}

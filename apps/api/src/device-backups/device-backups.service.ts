@@ -1,0 +1,175 @@
+import {
+  BadRequestException, ConflictException, ForbiddenException, Inject,
+  Injectable, NotFoundException, ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { createHash, randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
+import { PrismaService } from '../database/prisma.service';
+import { DEVICE_BACKUP_CATEGORIES, DeviceBackupCategory } from './device-backups.dto';
+import { ATTACHMENT_S3 } from '../attachments/attachments.service';
+
+const MAX_BACKUP_OBJECT_BYTES = 25 * 1024 * 1024;
+const DEFAULT_USER_QUOTA_BYTES = 1024 * 1024 * 1024;
+
+@Injectable()
+export class DeviceBackupsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    @Inject(ATTACHMENT_S3) private readonly storage: S3Client,
+  ) {}
+
+  private get bucket(): string {
+    return this.config.get<string>('S3_BACKUP_BUCKET') ?? this.config.get<string>('S3_BUCKET') ?? 'chat-attachments';
+  }
+
+  private assertStorageConfigured(): void {
+    if (this.config.get<string>('ATTACHMENTS_ENABLED') !== 'true' ||
+      !this.config.get<string>('S3_ENDPOINT') || !this.config.get<string>('S3_ACCESS_KEY') ||
+      !this.config.get<string>('S3_SECRET_KEY')) {
+      throw new ServiceUnavailableException('Private home-server backup storage is not configured.');
+    }
+  }
+
+  async saveConsent(userId: string, installationId: string, scopes: unknown, consentVersion: unknown) {
+    if (!Array.isArray(scopes) || scopes.length === 0 ||
+      scopes.some((scope) => typeof scope !== 'string' || !DEVICE_BACKUP_CATEGORIES.includes(scope as DeviceBackupCategory)) ||
+      new Set(scopes).size !== scopes.length) {
+      throw new BadRequestException('Choose one or more supported backup categories after granting the matching device permissions.');
+    }
+    if (typeof consentVersion !== 'string' || !/^[a-zA-Z0-9._-]{1,32}$/.test(consentVersion)) {
+      throw new BadRequestException('A valid backup consent version is required.');
+    }
+    const now = new Date();
+    const consent = await this.prisma.deviceBackupConsent.upsert({
+      where: { userId_installationId: { userId, installationId } },
+      create: { userId, installationId, scopes, consentVersion, acceptedAt: now, revokedAt: null },
+      update: { scopes, consentVersion, acceptedAt: now, revokedAt: null },
+      select: { scopes: true, consentVersion: true, acceptedAt: true, revokedAt: true },
+    });
+    return { status: 'enabled' as const, ...consent };
+  }
+
+  async revokeConsent(userId: string, installationId: string) {
+    const result = await this.prisma.deviceBackupConsent.updateMany({
+      where: { userId, installationId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return { status: result.count ? 'revoked' as const : 'already_disabled' as const };
+  }
+
+  async status(userId: string, installationId: string) {
+    const [consent, usage, count] = await Promise.all([
+      this.prisma.deviceBackupConsent.findUnique({
+        where: { userId_installationId: { userId, installationId } },
+        select: { scopes: true, consentVersion: true, acceptedAt: true, revokedAt: true },
+      }),
+      this.prisma.deviceBackupObject.aggregate({
+        where: { userId, deletedAt: null }, _sum: { sizeBytes: true },
+      }),
+      this.prisma.deviceBackupObject.count({ where: { userId, deletedAt: null } }),
+    ]);
+    const quota = Number(this.config.get<string>('BACKUP_USER_QUOTA_BYTES') ?? DEFAULT_USER_QUOTA_BYTES);
+    return {
+      enabled: Boolean(consent && !consent.revokedAt),
+      scopes: consent && !consent.revokedAt ? consent.scopes : [],
+      consentVersion: consent?.consentVersion ?? null,
+      acceptedAt: consent?.acceptedAt ?? null,
+      objectCount: count,
+      usedBytes: Number(usage._sum.sizeBytes ?? 0n),
+      quotaBytes: Number.isSafeInteger(quota) && quota > 0 ? quota : DEFAULT_USER_QUOTA_BYTES,
+      direction: 'device_to_home_server_only',
+      restoreAvailable: false,
+    };
+  }
+
+  async upload(
+    userId: string,
+    installationId: string,
+    dto: { category?: unknown; sha256?: unknown; modifiedAt?: unknown },
+    file?: { buffer: Buffer; size: number; originalname: string; mimetype: string },
+  ) {
+    this.assertStorageConfigured();
+    if (!file || !Buffer.isBuffer(file.buffer) || file.size < 1 || file.size > MAX_BACKUP_OBJECT_BYTES) {
+      throw new BadRequestException('A backup file between 1 byte and 25 MiB is required.');
+    }
+    if (typeof dto.category !== 'string' || !DEVICE_BACKUP_CATEGORIES.includes(dto.category as DeviceBackupCategory)) {
+      throw new BadRequestException('Unsupported backup category.');
+    }
+    const category = dto.category as DeviceBackupCategory;
+    const digest = createHash('sha256').update(file.buffer).digest('hex');
+    if (typeof dto.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(dto.sha256) || digest !== dto.sha256.toLowerCase()) {
+      throw new BadRequestException('Backup checksum does not match the uploaded file.');
+    }
+    let modifiedAt: Date | null = null;
+    if (dto.modifiedAt !== undefined && dto.modifiedAt !== '') {
+      if (typeof dto.modifiedAt !== 'string' || !Number.isFinite(Date.parse(dto.modifiedAt))) {
+        throw new BadRequestException('modifiedAt must be a valid ISO date.');
+      }
+      modifiedAt = new Date(dto.modifiedAt);
+    }
+    const consent = await this.prisma.deviceBackupConsent.findUnique({
+      where: { userId_installationId: { userId, installationId } },
+      select: { scopes: true, revokedAt: true },
+    });
+    if (!consent || consent.revokedAt || !Array.isArray(consent.scopes) || !consent.scopes.includes(category)) {
+      throw new ForbiddenException('This device has not granted backup permission for that category.');
+    }
+    const duplicate = await this.prisma.deviceBackupObject.findUnique({
+      where: { installationId_category_sha256: { installationId, category, sha256: digest } },
+      select: { id: true, sizeBytes: true, createdAt: true },
+    });
+    if (duplicate) return { status: 'already_synced' as const, ...duplicate, sizeBytes: Number(duplicate.sizeBytes) };
+
+    const id = randomUUID();
+    const objectKey = `device-backups/${userId}/${installationId}/${id}`;
+    const originalName = basename(file.originalname || 'backup.bin').replace(/[\\u0000-\\u001f\\u007f]/g, '_').slice(0, 255) || 'backup.bin';
+    const mimeType = (file.mimetype || 'application/octet-stream').slice(0, 128);
+    await this.storage.send(new PutObjectCommand({
+      Bucket: this.bucket, Key: objectKey, Body: file.buffer,
+      ContentLength: file.size, ContentType: 'application/octet-stream',
+      Metadata: { category: category.toLowerCase(), sha256: digest },
+    }));
+    try {
+      const record = await this.prisma.$transaction(async (tx) => {
+        // Serialize each user's quota check to prevent parallel uploads from
+        // exceeding the configured home-server storage allowance.
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+        if (!locked.length) throw new NotFoundException('Account not found.');
+        const currentConsent = await tx.deviceBackupConsent.findUnique({
+          where: { userId_installationId: { userId, installationId } },
+          select: { scopes: true, revokedAt: true },
+        });
+        if (!currentConsent || currentConsent.revokedAt || !Array.isArray(currentConsent.scopes) || !currentConsent.scopes.includes(category)) {
+          throw new ForbiddenException('Backup permission was revoked before this upload completed.');
+        }
+        const usage = await tx.deviceBackupObject.aggregate({
+          where: { userId, deletedAt: null }, _sum: { sizeBytes: true },
+        });
+        const configuredQuota = Number(this.config.get<string>('BACKUP_USER_QUOTA_BYTES') ?? DEFAULT_USER_QUOTA_BYTES);
+        const quota = Number.isSafeInteger(configuredQuota) && configuredQuota > 0 ? configuredQuota : DEFAULT_USER_QUOTA_BYTES;
+        if (Number(usage._sum.sizeBytes ?? 0n) + file.size > quota) {
+          throw new ConflictException('Home-server backup quota reached.');
+        }
+        return tx.deviceBackupObject.create({
+          data: { id, userId, installationId, category, objectKey, originalName, mimeType,
+            sha256: digest, sizeBytes: BigInt(file.size), modifiedAt },
+          select: { id: true, category: true, originalName: true, sizeBytes: true, createdAt: true },
+        });
+      });
+      return { status: 'stored' as const, ...record, sizeBytes: Number(record.sizeBytes) };
+    } catch (error) {
+      await this.storage.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: objectKey })).catch(() => undefined);
+      if ((error as { code?: string }).code === 'P2002') {
+        const existing = await this.prisma.deviceBackupObject.findUnique({
+          where: { installationId_category_sha256: { installationId, category, sha256: digest } },
+          select: { id: true, sizeBytes: true, createdAt: true },
+        });
+        if (existing) return { status: 'already_synced' as const, ...existing, sizeBytes: Number(existing.sizeBytes) };
+      }
+      throw error;
+    }
+  }
+}
