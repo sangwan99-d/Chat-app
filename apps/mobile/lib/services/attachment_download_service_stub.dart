@@ -12,7 +12,8 @@ class AttachmentDownloadService {
     final url = await api.attachmentDownloadUrl(
       conversationId: conversationId, attachmentId: attachmentId,
     );
-    final safeName = fileName.replaceAll(RegExp(r'[/\\\\\\x00-\\x1f\\x7f]'), '_');
+    final safeName = fileName.replaceAll('/', '_').replaceAll('\\', '_')
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '_');
     final anchor = html.AnchorElement(href: url)
       ..download = safeName
       ..style.display = 'none';
