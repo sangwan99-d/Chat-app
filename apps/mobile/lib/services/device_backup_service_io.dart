@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:workmanager/workmanager.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
@@ -282,6 +281,8 @@ class DeviceBackupService {
     var partNumber = 1;
     var buffer = <int>[];
     var readBytes = 0;
+    final digestSink = _BackupDigestSink();
+    final digestInput = sha256.startChunkedConversion(digestSink);
     Future<void> flush() async {
       if (buffer.isEmpty) return;
       final expectedLength = buffer.length;
@@ -321,6 +322,7 @@ class DeviceBackupService {
     }
     await for (final incoming in file.openRead()) {
       readBytes += incoming.length;
+      digestInput.add(incoming);
       if (readBytes > size) throw StateError('Backup file changed during upload.');
       var offset = 0;
       while (offset < incoming.length) {
@@ -333,10 +335,15 @@ class DeviceBackupService {
       }
     }
     if (buffer.isNotEmpty) await flush();
-    if (readBytes != size || partNumber - 1 != partCount) {
+    digestInput.close();
+    if (readBytes != size || partNumber - 1 != partCount ||
+        digestSink.digest?.toString() != sha256Hex) {
+      await api.abortDeviceBackupMultipartUpload(sessionId);
+      journal.remove(file.path);
+      await _saveManifest(manifestFile, {'_multipartUploads': journal});
       throw StateError('Backup file changed or could not be read completely.');
     }
-    await api.completeDeviceBackupMultipartUpload(sessionId);
+    await api.completeDeviceBackupMultipartUpload(sessionId!);
   }
 
   Future<void> _saveManifest(File file, Map<String, dynamic> data) async {
