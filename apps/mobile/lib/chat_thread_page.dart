@@ -624,7 +624,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   Future<void> _discardPendingAttachment() async {
     final attachmentId = _pendingAttachmentId ??
         _pendingAttachmentReservation?['attachmentId'] as String?;
-    final canDelete = !_pendingAttachmentSubmissionStarted && !_pendingAttachmentUploaded;
+    final canDelete = !_pendingAttachmentSubmissionStarted;
     _pendingAttachmentFile = null;
     _pendingAttachmentReservation = null;
     _pendingAttachmentClientMessageId = null;
@@ -638,9 +638,15 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     _savedPendingAttachment = null;
     if (canDelete && attachmentId != null) {
       try {
-        await widget.api.abortMultipartAttachmentUpload(
-          conversationId: _conversationId, attachmentId: attachmentId,
-        );
+        if (_pendingAttachmentUploaded) {
+          await widget.api.deleteAttachment(
+            conversationId: _conversationId, attachmentId: attachmentId,
+          );
+        } else {
+          await widget.api.abortMultipartAttachmentUpload(
+            conversationId: _conversationId, attachmentId: attachmentId,
+          );
+        }
       } catch (_) {
         // Server-side expiry cleanup remains the fallback.
       }
