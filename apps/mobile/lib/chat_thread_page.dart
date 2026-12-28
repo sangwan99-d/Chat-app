@@ -58,6 +58,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   bool _pendingAttachmentSubmissionStarted = false;
   Set<int> _pendingAttachmentCompletedParts = <int>{};
   int _uploadTransferredBytes = 0;
+  PendingAttachmentRecord? _savedPendingAttachment;
   final MultipartAttachmentUploader _attachmentUploader = MultipartAttachmentUploader();
   String? _draftError;
   Timer? _draftSaveTimer;
@@ -110,7 +111,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   Future<void> _loadDraft() async {
     try {
       final draft = await _draftStore.read(_conversationId);
+      final pendingAttachment = await _pendingAttachmentStore.read(_conversationId);
       if (!mounted) return;
+      _savedPendingAttachment = pendingAttachment;
       _draftController.text = draft ?? '';
       _draftController.addListener(_onDraftChanged);
       setState(() { _draftLoaded = true; _draftError = null; });
@@ -632,6 +635,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     _pendingAttachmentSubmissionStarted = false;
     _pendingAttachmentCompletedParts = <int>{};
     await _pendingAttachmentStore.clear(_conversationId);
+    _savedPendingAttachment = null;
     if (canDelete && attachmentId != null) {
       try {
         await widget.api.abortMultipartAttachmentUpload(
@@ -649,7 +653,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     final fingerprint = _pendingAttachmentSha256 ?? List.filled(64, '0').join();
     if (id == null) throw const ChatApiException('Could not create an attachment retry identity.');
     _pendingAttachmentSha256 = fingerprint;
-    await _pendingAttachmentStore.save(_conversationId, PendingAttachmentRecord(
+    final record = PendingAttachmentRecord(
       clientMessageId: id,
       fileName: file.name.length > 255 ? file.name.substring(0, 255) : file.name,
       sizeBytes: file.size,
@@ -659,7 +663,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       attachmentId: _pendingAttachmentId,
       uploaded: _pendingAttachmentUploaded,
       completedParts: _pendingAttachmentCompletedParts.toList()..sort(),
-    ));
+    );
+    await _pendingAttachmentStore.save(_conversationId, record);
+    _savedPendingAttachment = record;
   }
 
 
@@ -764,6 +770,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         _pendingAttachmentCompletedParts = <int>{};
         await _pendingAttachmentStore.clear(_conversationId,
           expectedClientMessageId: completedClientMessageId);
+        _savedPendingAttachment = null;
       } else {
         final retryId = await _pendingMessageStore.getOrCreate(
           _conversationId, content,
@@ -1257,14 +1264,39 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
               child: Row(children: [
                 const Icon(Icons.attach_file_rounded, size: 18),
                 const SizedBox(width: 8),
-                Expanded(child: Text(_selectedAttachment!.name,
-                  maxLines: 1, overflow: TextOverflow.ellipsis)),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_selectedAttachment!.name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(_pendingAttachmentUploaded
+                      ? 'Upload complete'
+                      : 'Resumable upload · ${_pendingAttachmentCompletedParts.length} parts confirmed · ${(_selectedAttachment!.size / (1024 * 1024)).toStringAsFixed(1)} MiB',
+                    style: theme.textTheme.labelSmall),
+                ])),
                 IconButton(
                   tooltip: 'Remove file',
                   onPressed: _sending ? null : _clearSelectedAttachment,
                   icon: const Icon(Icons.close_rounded),
                 ),
               ]),
+            ) else if (_savedPendingAttachment != null) Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: theme.colorScheme.secondaryContainer,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(children: [
+                    Icon(Icons.cloud_upload_outlined, color: theme.colorScheme.onSecondaryContainer),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(
+                      'Unfinished upload: ${_savedPendingAttachment!.fileName}. Select the same file to resume (${_savedPendingAttachment!.completedParts.length} parts saved).',
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSecondaryContainer),
+                    )),
+                    TextButton(onPressed: _pickingAttachment || _sending ? null : _pickAttachment,
+                      child: const Text('Resume')),
+                  ]),
+                ),
+              ),
             ),
             const SizedBox(height: 6),
             TextField(
