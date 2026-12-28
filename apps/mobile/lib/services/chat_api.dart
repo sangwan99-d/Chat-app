@@ -753,6 +753,87 @@ class ChatApi {
       '/conversations/${Uri.encodeComponent(conversationId)}/attachments/${Uri.encodeComponent(attachmentId)}/complete');
   }
 
+  /// Creates a resumable S3 multipart upload session (up to 500 MiB).
+  Future<Map<String, dynamic>> createMultipartAttachmentUpload({
+    required String conversationId,
+    required int sizeBytes,
+  }) async {
+    if (sizeBytes < 1 || sizeBytes > 500 * 1024 * 1024) {
+      throw const ChatApiException('Attachment must be between 1 byte and 500 MiB.');
+    }
+    final result = await _request('POST',
+      '/conversations/${Uri.encodeComponent(conversationId)}/attachments/multipart',
+      body: {'sizeBytes': sizeBytes});
+    if (result['attachmentId'] is! String ||
+        result['partSizeBytes'] is! int || result['partCount'] is! int) {
+      throw const ChatApiException('The server returned an invalid multipart upload session.');
+    }
+    return result;
+  }
+
+  /// Reconciles progress against S3 and obtains fresh URLs for missing parts.
+  Future<Map<String, dynamic>> multipartAttachmentParts({
+    required String conversationId,
+    required String attachmentId,
+    int from = 1,
+    int count = 100,
+  }) async {
+    final result = await _request('POST',
+      '/conversations/${Uri.encodeComponent(conversationId)}/attachments/multipart/${Uri.encodeComponent(attachmentId)}/parts',
+      body: {'from': from, 'count': count});
+    if (result['completedParts'] is! List || result['uploadParts'] is! List) {
+      throw const ChatApiException('The server returned invalid multipart progress.');
+    }
+    return result;
+  }
+
+  /// Uploads exactly one bounded part; the full file is never buffered.
+  Future<void> putMultipartAttachmentPart({
+    required String uploadUrl,
+    required Map<String, String> headers,
+    required List<int> bytes,
+  }) async {
+    if (bytes.isEmpty || bytes.length > 8 * 1024 * 1024) {
+      throw const ChatApiException('Multipart part size is invalid.');
+    }
+    final uri = Uri.tryParse(uploadUrl);
+    if (uri == null || !_isAllowedAttachmentUrl(uri)) {
+      throw const ChatApiException('The multipart upload URL is not HTTPS or a local development URL.');
+    }
+    try {
+      final request = http.Request('PUT', uri)
+        ..followRedirects = false
+        ..headers.addAll(headers)
+        ..bodyBytes = bytes;
+      final response = await _client.send(request).timeout(const Duration(minutes: 3));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ChatApiException('Attachment part upload failed (${response.statusCode}).',
+          retryable: response.statusCode == 408 || response.statusCode == 429 || response.statusCode >= 500);
+      }
+      await response.stream.drain<void>();
+    } on ChatApiException {
+      rethrow;
+    } catch (_) {
+      throw const ChatApiException('Could not upload attachment part.', retryable: true);
+    }
+  }
+
+  Future<void> completeMultipartAttachmentUpload({
+    required String conversationId,
+    required String attachmentId,
+  }) async {
+    await _request('POST',
+      '/conversations/${Uri.encodeComponent(conversationId)}/attachments/multipart/${Uri.encodeComponent(attachmentId)}/complete');
+  }
+
+  Future<void> abortMultipartAttachmentUpload({
+    required String conversationId,
+    required String attachmentId,
+  }) async {
+    await _request('DELETE',
+      '/conversations/${Uri.encodeComponent(conversationId)}/attachments/multipart/${Uri.encodeComponent(attachmentId)}');
+  }
+
   /// Downloads a file shared with the conversation.
   Future<List<int>> downloadAttachmentBytes({
     required String conversationId,
