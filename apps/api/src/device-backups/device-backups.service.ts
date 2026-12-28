@@ -189,7 +189,7 @@ export class DeviceBackupsService {
     const category = dto.category as DeviceBackupCategory;
     const sizeBytes = dto.sizeBytes as number;
     const originalName = basename(typeof dto.fileName === 'string' ? dto.fileName : 'backup.bin')
-      .replace(/[\\x00-\\x1f\\x7f]/g, '_').slice(0, 255) || 'backup.bin';
+      .replace(/[\x00-\x1f\x7f]/g, '_').slice(0, 255) || 'backup.bin';
     let modifiedAt: Date | null = null;
     if (dto.modifiedAt !== undefined && dto.modifiedAt !== '') {
       if (typeof dto.modifiedAt !== 'string' || !Number.isFinite(Date.parse(dto.modifiedAt))) {
