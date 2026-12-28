@@ -85,6 +85,53 @@ export class DeviceBackupsService {
     };
   }
 
+  async listObjects(userId: string, installationId: string, cursor?: unknown) {
+    const where = { userId, installationId, deletedAt: null };
+    let cursorId: string | undefined;
+    if (cursor !== undefined && cursor !== null && cursor !== '') {
+      if (typeof cursor !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cursor)) {
+        throw new BadRequestException('Backup cursor must be a valid object ID.');
+      }
+      const owned = await this.prisma.deviceBackupObject.findFirst({
+        where: { ...where, id: cursor }, select: { id: true },
+      });
+      if (!owned) throw new BadRequestException('Backup cursor is not available for this installation.');
+      cursorId = owned.id;
+    }
+    const rows = await this.prisma.deviceBackupObject.findMany({
+      where,
+      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 51,
+      select: { id: true, category: true, originalName: true, mimeType: true,
+        sizeBytes: true, modifiedAt: true, createdAt: true },
+    });
+    const hasMore = rows.length > 50;
+    const objects = rows.slice(0, 50).map((row) => ({ ...row, sizeBytes: Number(row.sizeBytes) }));
+    return { objects, nextCursor: hasMore ? objects[objects.length - 1]?.id ?? null : null };
+  }
+
+  async deleteObject(userId: string, installationId: string, id: unknown) {
+    if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      throw new BadRequestException('Backup object ID must be a valid UUID.');
+    }
+    this.assertStorageConfigured();
+    const object = await this.prisma.deviceBackupObject.findFirst({
+      where: { id, userId, installationId, deletedAt: null },
+      select: { id: true, objectKey: true },
+    });
+    if (!object) throw new NotFoundException('Backup object not found.');
+    try {
+      await this.storage.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: object.objectKey }));
+    } catch {
+      throw new ServiceUnavailableException('Backup storage could not delete this object. Please retry.');
+    }
+    await this.prisma.deviceBackupObject.deleteMany({
+      where: { id: object.id, userId, installationId },
+    });
+    return { status: 'deleted' as const, id: object.id };
+  }
+
   async upload(
     userId: string,
     installationId: string,
