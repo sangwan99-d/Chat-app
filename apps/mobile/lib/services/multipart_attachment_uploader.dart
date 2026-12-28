@@ -62,11 +62,16 @@ class MultipartAttachmentUploader {
       }
     }
 
+    final activeSessionId = sessionId;
+    if (activeSessionId == null) {
+      throw const ChatApiException('The multipart upload session could not be restored.');
+    }
+
     // Fetch all current part URLs once. URLs are refreshed individually on retry.
     if (!session.containsKey('uploadParts')) {
       session = await api.multipartAttachmentParts(
         conversationId: conversationId,
-        attachmentId: sessionId,
+        attachmentId: activeSessionId,
         from: 1,
         count: 100,
       );
@@ -106,7 +111,7 @@ class MultipartAttachmentUploader {
         await _uploadPart(
           api: api,
           conversationId: conversationId,
-          attachmentId: sessionId!,
+          attachmentId: activeSessionId,
           partNumber: partNumber,
           bytes: bytes,
           initialUrl: urls[partNumber],
@@ -141,11 +146,11 @@ class MultipartAttachmentUploader {
         throw const ChatApiException('The selected file could not be read completely.');
       }
       final digest = digestSink.events.single.toString();
-      if (expectedSha256 != null && expectedSha256 != '0' * 64 &&
+      if (expectedSha256 != null && expectedSha256 != List.filled(64, '0').join() &&
           expectedSha256 != digest) {
         await api.abortMultipartAttachmentUpload(
           conversationId: conversationId,
-          attachmentId: sessionId,
+          attachmentId: activeSessionId,
         );
         throw const ChatApiException(
           'The selected file does not match the saved upload. The old upload was cancelled.',
@@ -160,6 +165,29 @@ class MultipartAttachmentUploader {
       // Keep the server session and completed S3 parts so the next attempt can resume.
       rethrow;
     }
+  }
+
+  /// Hashes a newly re-selected file without buffering it in memory.
+  Future<String> fingerprint(PlatformFile file) async {
+    final stream = file.readStream;
+    if (stream == null) {
+      throw const ChatApiException('The selected file cannot be streamed on this device.');
+    }
+    final sink = AccumulatorSink<Digest>();
+    final input = sha256.startChunkedConversion(sink);
+    var size = 0;
+    await for (final chunk in stream) {
+      size += chunk.length;
+      if (size > file.size || size > maximumBytes) {
+        throw const ChatApiException('The selected file changed while it was being read.');
+      }
+      input.add(chunk);
+    }
+    input.close();
+    if (size != file.size) {
+      throw const ChatApiException('The selected file could not be read completely.');
+    }
+    return sink.events.single.toString();
   }
 
   Future<void> _uploadPart({
