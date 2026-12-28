@@ -159,35 +159,41 @@ class SecurePendingMessageStore {
 class PendingAttachmentRecord {
   const PendingAttachmentRecord({required this.clientMessageId, required this.fileName,
     required this.sizeBytes, required this.sha256, required this.caption,
-    required this.submissionStarted, required this.uploaded, this.attachmentId});
+    required this.submissionStarted, required this.uploaded, this.attachmentId,
+    this.completedParts = const []});
   final String clientMessageId, fileName, sha256, caption;
   final int sizeBytes;
   final bool submissionStarted, uploaded;
   final String? attachmentId;
+  final List<int> completedParts;
 
   Map<String, dynamic> toJson() => {
-    'version': 1, 'clientMessageId': clientMessageId, 'fileName': fileName,
+    'version': 2, 'clientMessageId': clientMessageId, 'fileName': fileName,
     'sizeBytes': sizeBytes, 'sha256': sha256, 'caption': caption,
     'submissionStarted': submissionStarted, 'uploaded': uploaded,
-    'attachmentId': attachmentId,
+    'attachmentId': attachmentId, 'completedParts': completedParts,
   };
 
   static PendingAttachmentRecord? fromJson(Object? value) {
-    if (value is! Map<String, dynamic> || value['version'] != 1) return null;
+    if (value is! Map<String, dynamic> ||
+        (value['version'] != 1 && value['version'] != 2)) return null;
     final id = value['clientMessageId'], name = value['fileName'];
     final size = value['sizeBytes'], hash = value['sha256'];
     final caption = value['caption'], started = value['submissionStarted'];
     final uploaded = value['uploaded'], attachmentId = value['attachmentId'];
+    final rawParts = value['completedParts'] ?? const <dynamic>[];
+    final validParts = rawParts is List &&
+        rawParts.every((part) => part is int && part >= 1 && part <= 10000);
     final validAttachmentId = attachmentId == null ||
         (attachmentId is String &&
             RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$')
                 .hasMatch(attachmentId));
     if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(id) ||
         name is! String || name.isEmpty || name.length > 255 ||
-        size is! int || size < 1 || size > 25 * 1024 * 1024 ||
+        size is! int || size < 1 || size > 500 * 1024 * 1024 ||
         hash is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash) ||
         caption is! String || caption.length > 3500 ||
-        started is! bool || uploaded is! bool ||
+        started is! bool || uploaded is! bool || !validParts ||
         !validAttachmentId || (uploaded && attachmentId is! String)) {
       return null;
     }
@@ -200,6 +206,7 @@ class PendingAttachmentRecord {
       submissionStarted: started,
       uploaded: uploaded,
       attachmentId: attachmentId as String?,
+      completedParts: List<int>.unmodifiable(rawParts.cast<int>()),
     );
   }
 }
