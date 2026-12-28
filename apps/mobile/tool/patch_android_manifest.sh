@@ -16,6 +16,11 @@ permissions = [
     '    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>',
     '    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>',
     '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>',
+    '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>',
+    '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>',
+    '    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>',
+    '    <uses-permission android:name="android.permission.READ_CALL_LOG"/>',
+    '    <uses-permission android:name="android.permission.READ_PHONE_STATE"/>',
 ]
 missing = [line for line in permissions if line.split('android:name="')[1].split('"')[0] not in text]
 if missing:

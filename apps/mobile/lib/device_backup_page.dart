@@ -31,7 +31,7 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
     final accepted = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Enable automatic device backup?'),
       content: const SingleChildScrollView(child: Text(
-        'Chat needs permission to back up supported photos, videos, audio and documents to the Chat operator’s private family server. Only files Android makes available to the app are included; other apps’ private data is not accessible. You can review or revoke permissions in Android Settings.'
+        'Chat needs permission to back up supported photos, videos, audio and documents, periodic device location samples, and call-history records to the Chat operator’s private family server. Location is sampled periodically (not continuously); call history may include phone numbers, contact names, call types, times and durations. These categories are uploaded only after you accept this disclosure and grant the corresponding Android permissions. Android may restrict call-log access, and other apps’ private data is not accessible. You can revoke permissions or disable backup in Android Settings and in Chat.'
       )),
       actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue'))],
@@ -105,7 +105,7 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
               Text(enabled ? 'Backup is enabled' : 'Back up this device',
                 style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 8),
-              Text(enabled ? 'Your authorized files are copied one-way to private home-server storage.'
+              Text(enabled ? 'Your authorized files, periodic location samples and permitted call-history records are copied one-way to private home-server storage.'
                 : 'After you grant Android permissions, Chat automatically scans supported accessible folders. No individual file selection is required.'),
               const SizedBox(height: 16),
               if (quota > 0) ...[
@@ -128,7 +128,7 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
           const ListTile(leading: Icon(Icons.arrow_upward_rounded), title: Text('One-way upload only'),
             subtitle: Text('Backup data is never restored or copied from the home server to your device.')),
           const ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('Accessible files only'),
-            subtitle: Text('Android does not allow ordinary apps to read other apps’ private databases or create a full device image.')),
+            subtitle: Text('Android does not allow ordinary apps to read other apps’ private databases or create a full device image. Location collection requires background-location permission; call-log access depends on Android permission and distribution policy.')),
           if (_message != null) Padding(padding: const EdgeInsets.all(12), child: Text(_message!)),
           if (_busy) const LinearProgressIndicator(),
           if (snapshot.hasError) Text('Could not load backup status: ${snapshot.error}'),
