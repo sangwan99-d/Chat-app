@@ -81,6 +81,60 @@ describe('AttachmentsService MVP transfer', () => {
     expect(getSignedUrl).toHaveBeenCalled();
   });
 
+  it('rejects multipart files above the configured 500 MiB cap before database access', async () => {
+    await expect(service.createMultipartUpload(
+      '00000000-0000-4000-8000-000000000001',
+      '00000000-0000-4000-8000-000000000002', 500 * 1024 * 1024 + 1,
+    )).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('creates an authenticated multipart reservation and initializes S3', async () => {
+    const userId = '00000000-0000-4000-8000-000000000001';
+    const conversationId = '00000000-0000-4000-8000-000000000002';
+    const tx = {
+      $queryRaw: jest.fn()
+        .mockResolvedValueOnce([{ id: 'member' }])
+        .mockResolvedValueOnce([{ id: userId }])
+        .mockResolvedValueOnce([{ bytes: 0n }]),
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      attachment: { aggregate: jest.fn().mockResolvedValue({ _sum: { sizeBytes: 0n } }) },
+    };
+    prisma.$transaction.mockImplementation(async (callback: (client: any) => unknown) => callback(tx));
+    storage.send.mockResolvedValue({ UploadId: 's3-multipart-id' });
+    prisma.$executeRaw = jest.fn().mockResolvedValue(1);
+
+    const result = await service.createMultipartUpload(userId, conversationId, 9 * 1024 * 1024);
+
+    expect(result.partSizeBytes).toBe(8 * 1024 * 1024);
+    expect(result.partCount).toBe(2);
+    expect(storage.send).toHaveBeenCalled();
+    expect(prisma.$executeRaw).toHaveBeenCalled();
+  });
+
+  it('returns fresh URLs only for multipart parts not already uploaded', async () => {
+    const userId = '00000000-0000-4000-8000-000000000001';
+    const conversationId = '00000000-0000-4000-8000-000000000002';
+    const attachmentId = '00000000-0000-4000-8000-000000000003';
+    prisma.$queryRaw = jest.fn()
+      .mockResolvedValueOnce([{ id: 'member' }])
+      .mockResolvedValueOnce([{
+        id: attachmentId, objectKey: 'objects/multipart', uploadId: 's3-multipart-id',
+        sizeBytes: BigInt(9 * 1024 * 1024), partSizeBytes: 8 * 1024 * 1024,
+        partCount: 2, expiresAt: new Date(Date.now() + 60_000),
+      }]);
+    storage.send.mockResolvedValue({
+      Parts: [{ PartNumber: 1, ETag: '"part-one"', Size: 8 * 1024 * 1024 }],
+      IsTruncated: false,
+    });
+
+    const result = await service.getMultipartParts(userId, conversationId, attachmentId);
+
+    expect(result.completedParts).toHaveLength(1);
+    expect(result.uploadParts.map((part) => part.partNumber)).toEqual([2]);
+    expect(getSignedUrl).toHaveBeenCalledTimes(1);
+  });
+
   it('checks active membership before probing storage during upload completion', async () => {
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
