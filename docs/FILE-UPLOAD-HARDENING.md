@@ -4,7 +4,7 @@
 
 - Chat attachments retain the original signed single-PUT endpoint for files up to 25 MiB. A new authenticated multipart API now supports resumable chat attachments up to 500 MiB, subject to the existing 500 MiB per-user quota.
 - Multipart sessions use 8 MiB parts, short-lived signed UploadPart URLs, server-side ListParts reconciliation, retry by requesting fresh URLs for missing parts, exact part-size/count validation, and an hourly-independent 10-minute cleanup sweeper.
-- Multipart API endpoints are documented below. The Flutter transfer journal/streaming integration is not yet implemented, so the existing Flutter client still uses the 25 MiB single-PUT flow.
+- Flutter uses `PlatformFile.readStream` and buffers only one 8 MiB part at a time; the entire file is never loaded into memory. Chat attachments now support up to 500 MiB.
 - Device backup uploads are separate authenticated multipart-form requests handled in API memory and are capped at 25 MiB per object. They use SHA-256 validation, duplicate suppression, per-user quota, and retry in the Android worker.
 - The home-server deployment requires a reachable HTTPS transfer hostname for signed object URLs. A public API hostname alone does not make MinIO signed URLs reachable.
 
@@ -16,24 +16,30 @@
 - `DELETE /conversations/:conversationId/attachments/multipart/:attachmentId` aborts the S3 multipart upload and releases its reservation.
 - Sessions are bound to the authenticated uploader and active conversation membership. Active sessions count against quota. A scheduled cleanup aborts expired S3 sessions and removes abandoned pre-initialization reservations.
 
-The existing `POST /conversations/:conversationId/attachments` single-PUT route remains compatible with the current Flutter client and retains its 25 MiB cap.
+The legacy `POST /conversations/:conversationId/attachments` single-PUT route remains available for older clients and retains its 25 MiB cap.
 
-## Remaining client integration
+## Flutter client integration
 
-Flutter must stream file bytes from disk, upload parts with bounded concurrency, persist attachment ID/part progress in a durable transfer journal, re-request missing part URLs after restart, and call the complete/abort endpoints. Until this is implemented and mobile integration tests pass, the user-facing client is still limited to 25 MiB. Device-backup uploads are a separate flow and remain capped at 25 MiB.
+- The composer uses the file picker's read stream, assembles at most one 8 MiB part in memory, and sends each part directly to its signed S3/MinIO URL. No whole-file byte array or API-server proxy is used.
+- The client creates multipart sessions, uploads sequentially with bounded memory, retries transient failures up to four attempts with backoff, and requests a fresh signed URL for each retry.
+- A secure local journal persists the attachment/session ID, file identity metadata, message idempotency key, caption, completed part numbers, and submission state. It never stores file bytes, signed URLs, or credentials.
+- S3 ListParts is reconciled when a transfer resumes, so the server—not a possibly stale local journal—is authoritative for accepted parts. After an app restart, the user re-selects the same file; its streaming SHA-256 is verified before a completed attachment is reused.
+- The UI shows unfinished uploads and confirmed-part progress. Users can remove an unsubmitted transfer; the client aborts its multipart session or deletes an already-completed unattached object.
+- A file picker stream is single-use. If a transfer is interrupted or the app restarts, re-select the same file to provide a fresh stream and resume missing parts.
+- Device-backup uploads are a separate flow and remain capped at 25 MiB per object.
 
 ## Required data and safeguards
 
-- Add a dedicated upload-session model/table with owner, conversation, object key, S3 upload ID, expected size, checksum algorithm/value, expiry, state, and timestamps. Store completed part metadata server-side or validate submitted part metadata against ListParts.
+- The API persists upload-session ownership, conversation, opaque object key, S3 upload ID, expected size, part sizing/count, and expiry. S3 ListParts remains authoritative for accepted part metadata.
 - Enforce maximum object size, minimum non-final part size, maximum part count, per-user quota reservations, per-conversation authorization, rate limits, and short signed-URL TTLs.
 - Never expose MinIO credentials, bucket listing, multipart upload IDs without authentication, or raw MinIO administration endpoints.
 - Treat client-provided filenames and MIME types as untrusted. Keep opaque object keys and safe download headers.
-- Avoid buffering large files in NestJS. Flutter should stream from a file path; web should use browser file streams where supported.
+- Avoid buffering large files in NestJS or Flutter. The client consumes the file picker's streaming read handle and only holds one bounded part at a time.
 - Add tests for interrupted upload/resume, duplicate completion, expired sessions, quota races, revoked membership, malformed part lists, S3 failures, orphan cleanup, and signed URL host/path compatibility.
 
 ## Release acceptance
 
-Do not raise the 25 MiB limits or call uploads resumable until the multipart API, database migration, Flutter transfer journal, API/client tests, and mobile-data end-to-end tests all pass. Device-backup large-file chunking is a separate follow-up; do not silently change its current 25 MiB memory-buffered endpoint.
+The multipart API, migration, and Flutter transfer journal are implemented. Release acceptance still requires the CI matrix to pass and a real MinIO/home-server transfer test (including interrupted upload and restart resume). Device-backup large-file chunking is separate; its current 25 MiB memory-buffered endpoint is unchanged.
 
 ## Home-server transfer gateway
 
@@ -41,4 +47,4 @@ The API's internal S3 endpoint must remain private. Configure a dedicated HTTPS 
 
 ## Status
 
-This document defines the implementation target. The current code is not yet resumable and remains limited to 25 MiB. The production home-server runbook is in PRODUCTION-HOME-SERVER.md.
+The API and Flutter client now implement resumable 500 MiB chat attachments with 8 MiB streaming parts. CI and real object-storage end-to-end validation are still required before production readiness. The production home-server runbook is in PRODUCTION-HOME-SERVER.md.
