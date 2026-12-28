@@ -46,6 +46,7 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
       }
       await widget.api.saveDeviceBackupConsent(scopes: access.scopes,
         consentVersion: DeviceBackupService.consentVersion);
+      await DeviceBackupService(widget.api).schedulePeriodicSync();
       final result = await DeviceBackupService(widget.api).syncIfEnabled();
       setState(() => _message = 'Backup enabled. Uploaded ${result['uploaded'] ?? 0} files; skipped ${result['skipped'] ?? 0}.');
       await _refresh();
@@ -75,6 +76,7 @@ class _DeviceBackupPageState extends State<DeviceBackupPage> {
     setState(() => _busy = true);
     try {
       await widget.api.revokeDeviceBackupConsent();
+      await DeviceBackupService(widget.api).cancelPeriodicSync();
       setState(() => _message = 'Automatic backup has been disabled for this device. Existing server copies are retained.');
       await _refresh();
     } catch (error) {

@@ -10,6 +10,7 @@ import 'services/conversation_list.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeDeviceBackupScheduler();
   runApp(const ChatApp());
 }
 

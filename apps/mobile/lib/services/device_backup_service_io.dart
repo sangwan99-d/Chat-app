@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:workmanager/workmanager.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -17,8 +18,28 @@ class DeviceBackupService {
   DeviceBackupService(this.api);
   final ChatApi api;
   static const consentVersion = '2026-12-28-v1';
+  static const periodicTaskName = 'chatDeviceBackupSync';
+  static const periodicUniqueName = 'chat-device-backup-sync';
   static const maxObjectBytes = 25 * 1024 * 1024;
   static const _manifestName = 'chat_device_backup_manifest.json';
+
+  Future<void> schedulePeriodicSync() async {
+    if (!Platform.isAndroid) return;
+    await Workmanager().registerPeriodicTask(
+      periodicUniqueName,
+      periodicTaskName,
+      frequency: const Duration(hours: 12),
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+        requiresBatteryNotLow: true,
+      ),
+    );
+  }
+
+  Future<void> cancelPeriodicSync() async {
+    if (!Platform.isAndroid) return;
+    await Workmanager().cancelByUniqueName(periodicUniqueName);
+  }
 
   Future<DeviceBackupAccess> requestAccess() async {
     if (!Platform.isAndroid) return const DeviceBackupAccess(scopes: [], allFilesAccess: false);
@@ -139,4 +160,26 @@ class DeviceBackupService {
     if (documents.contains(extension)) return 'DOCUMENT';
     return 'OTHER';
   }
+}
+
+/// Initialize Android's OS-managed periodic backup worker before the UI starts.
+Future<void> initializeDeviceBackupScheduler() async {
+  if (!Platform.isAndroid) return;
+  await Workmanager().initialize(deviceBackupCallbackDispatcher, isInDebugMode: false);
+}
+
+@pragma('vm:entry-point')
+void deviceBackupCallbackDispatcher() {
+  Workmanager().executeTask((taskName, inputData) async {
+    if (taskName != DeviceBackupService.periodicTaskName) return true;
+    final api = ChatApi();
+    try {
+      await DeviceBackupService(api).syncIfEnabled();
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      api.dispose();
+    }
+  });
 }

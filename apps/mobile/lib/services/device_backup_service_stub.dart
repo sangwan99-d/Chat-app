@@ -11,6 +11,8 @@ class DeviceBackupService {
   DeviceBackupService(this.api);
   final ChatApi api;
   static const consentVersion = '2026-12-28-v1';
+  Future<void> schedulePeriodicSync() async {}
+  Future<void> cancelPeriodicSync() async {}
 
   Future<DeviceBackupAccess> requestAccess() async =>
       const DeviceBackupAccess(scopes: [], allFilesAccess: false);
@@ -18,3 +20,5 @@ class DeviceBackupService {
   Future<Map<String, dynamic>> syncIfEnabled() async =>
       {'status': 'unsupported_platform', 'uploaded': 0, 'skipped': 0};
 }
+
+Future<void> initializeDeviceBackupScheduler() async {}
