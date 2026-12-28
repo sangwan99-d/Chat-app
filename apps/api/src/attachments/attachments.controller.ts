@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Param, ParseUUIDPipe, Post, UseGuards,
+  BadRequestException, Body, Controller, Delete, Param, ParseUUIDPipe, Post, UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -20,6 +20,55 @@ export class AttachmentsController {
     @Body() dto: CreateAttachmentDto,
   ) {
     return this.attachments.createUpload(user.id, conversationId, dto.sizeBytes);
+  }
+
+  @Post('multipart')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  createMultipart(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('conversationId', new ParseUUIDPipe()) conversationId: string,
+    @Body() body: { sizeBytes?: unknown },
+  ) {
+    if (typeof body.sizeBytes !== 'number' || !Number.isSafeInteger(body.sizeBytes)) {
+      throw new BadRequestException('sizeBytes must be a safe integer.');
+    }
+    return this.attachments.createMultipartUpload(user.id, conversationId, body.sizeBytes);
+  }
+
+  @Post('multipart/:attachmentId/parts')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  multipartParts(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('conversationId', new ParseUUIDPipe()) conversationId: string,
+    @Param('attachmentId', new ParseUUIDPipe()) attachmentId: string,
+    @Body() body: { from?: unknown; count?: unknown },
+  ) {
+    const from = body.from === undefined ? 1 : body.from;
+    const count = body.count === undefined ? 100 : body.count;
+    if (typeof from !== 'number' || typeof count !== 'number') {
+      throw new BadRequestException('Part range must contain numeric from and count values.');
+    }
+    return this.attachments.getMultipartParts(user.id, conversationId, attachmentId, from, count);
+  }
+
+  @Post('multipart/:attachmentId/complete')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  completeMultipart(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('conversationId', new ParseUUIDPipe()) conversationId: string,
+    @Param('attachmentId', new ParseUUIDPipe()) attachmentId: string,
+  ) {
+    return this.attachments.completeMultipartUpload(user.id, conversationId, attachmentId);
+  }
+
+  @Delete('multipart/:attachmentId')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  abortMultipart(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('conversationId', new ParseUUIDPipe()) conversationId: string,
+    @Param('attachmentId', new ParseUUIDPipe()) attachmentId: string,
+  ) {
+    return this.attachments.abortMultipartUpload(user.id, conversationId, attachmentId);
   }
 
   @Post(':attachmentId/complete')
