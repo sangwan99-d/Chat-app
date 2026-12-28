@@ -846,6 +846,8 @@ describe('RealtimeGateway', () => {
     it('removes a room if leave races the asynchronous adapter join', async () => {
       const client = socket('adapter-join-leave-race');
       client.data.userId = userId;
+      client.data.sessionFamilyId = '00000000-0000-4000-8000-000000000002';
+      client.data.installationId = '00000000-0000-4000-8000-000000000003';
       client.data.disconnected = false;
       let releaseJoin: (() => void) | undefined;
       client.join.mockImplementationOnce(() => new Promise<void>((resolve) => {

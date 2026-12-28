@@ -420,6 +420,7 @@ describe('DevicesService', () => {
         identityKeyFingerprint: 'sha256:5639db03756c380a76cc1c27272cc54d6af409e98f95d3275612cb9adb9a0ba6',
         oneTimePreKey: { keyId: 42, publicKey: 'one-time-public' },
       }],
+      revokedDevices: [],
     });
     expect(tx.oneTimePreKey.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { deviceId: 'device-1', consumedAt: null },

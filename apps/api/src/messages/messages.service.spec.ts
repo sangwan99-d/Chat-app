@@ -116,7 +116,7 @@ describe('MessagesService', () => {
 
     // One lock is the membership row; the next locks both accounts in a
     // deterministic order before the transactional block recheck.
-    expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     expect(prisma.message.create).not.toHaveBeenCalled();
   });
 
@@ -611,7 +611,7 @@ describe('MessagesService', () => {
         .mockResolvedValueOnce([]);
       await expect(service.recordReceipt(userId, conversationId, 'message-1', 'delivered'))
         .rejects.toBeInstanceOf(NotFoundException);
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
       expect(prisma.messageReceipt.upsert).not.toHaveBeenCalled();
       expect(prisma.outboxEvent.create).not.toHaveBeenCalled();
     });

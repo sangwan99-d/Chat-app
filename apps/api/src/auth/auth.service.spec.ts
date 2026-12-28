@@ -116,7 +116,7 @@ describe('AuthService refresh and logout', () => {
       data: { lastSeenAt: expect.any(Date) },
     });
     expect(prisma.refreshSession.updateMany).toHaveBeenCalledWith({
-      where: { familyId: 'family-1', revokedAt: null },
+      where: { userId: 'user-1', familyId: 'family-1', revokedAt: null },
       data: { revokedAt: expect.any(Date) },
     });
     expect(prisma.refreshSession.create).not.toHaveBeenCalled();
