@@ -202,22 +202,25 @@ class MultipartAttachmentUploader {
   }) async {
     for (var attempt = 1; attempt <= _maximumAttempts; attempt++) {
       try {
-        final progress = await api.multipartAttachmentParts(
-          conversationId: conversationId,
-          attachmentId: attachmentId,
-          from: partNumber,
-          count: 1,
-        );
-        final alreadyThere = (progress['completedParts'] as List? ?? const [])
-            .whereType<Map>()
-            .any((part) => part['partNumber'] == partNumber);
-        if (alreadyThere) return;
+        Map<String, dynamic>? url = attempt == 1 ? initialUrl : null;
+        if (url == null) {
+          final progress = await api.multipartAttachmentParts(
+            conversationId: conversationId,
+            attachmentId: attachmentId,
+            from: partNumber,
+            count: 1,
+          );
+          final alreadyThere = (progress['completedParts'] as List? ?? const [])
+              .whereType<Map>()
+              .any((part) => part['partNumber'] == partNumber);
+          if (alreadyThere) return;
 
-        final parts = (progress['uploadParts'] as List? ?? const [])
-            .whereType<Map>()
-            .where((part) => part['partNumber'] == partNumber)
-            .toList();
-        final url = parts.isNotEmpty ? parts.first : initialUrl;
+          final parts = (progress['uploadParts'] as List? ?? const [])
+              .whereType<Map>()
+              .where((part) => part['partNumber'] == partNumber)
+              .toList();
+          if (parts.isNotEmpty) url = Map<String, dynamic>.from(parts.first);
+        }
         if (url == null || url['uploadUrl'] is! String) {
           throw const ChatApiException('The server did not issue a URL for a missing part.');
         }
