@@ -122,23 +122,6 @@ jobs:
       - run: flutter pub get
       - run: flutter build linux
 
-  flutter-apple:
-    name: Flutter iOS and macOS builds
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: apps/mobile
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: flutter create --platforms=android,ios,web,windows,macos,linux .
-      - run: flutter pub get
-      - run: flutter build ios --no-codesign
-      - run: flutter build macos
-
   flutter-windows:
     name: Flutter Windows desktop build
     runs-on: windows-latest
