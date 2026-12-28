@@ -31,7 +31,7 @@ class DeviceBackupService {
     if (!Platform.isAndroid) return;
     await Workmanager().registerPeriodicTask(
       periodicUniqueName, periodicTaskName,
-      frequency: const Duration(hours: 12),
+      frequency: const Duration(hours: 1),
       constraints: Constraints(networkType: NetworkType.connected,
         requiresBatteryNotLow: true),
     );
