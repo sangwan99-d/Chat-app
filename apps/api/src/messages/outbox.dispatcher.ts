@@ -7,6 +7,8 @@ export class OutboxDispatcher implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxDispatcher.name);
   private timer?: NodeJS.Timeout;
   private running = false;
+  private nextPollAt = 0;
+  private consecutiveFailures = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -24,7 +26,7 @@ export class OutboxDispatcher implements OnModuleInit, OnModuleDestroy {
   }
 
   async dispatchPending() {
-    if (this.running) return;
+    if (this.running || Date.now() < this.nextPollAt) return;
     this.running = true;
     try {
       const now = new Date();
@@ -33,6 +35,8 @@ export class OutboxDispatcher implements OnModuleInit, OnModuleDestroy {
         orderBy: { createdAt: 'asc' },
         take: 50,
       });
+      this.consecutiveFailures = 0;
+      this.nextPollAt = 0;
       for (const event of events) {
         const claim = await this.prisma.outboxEvent.updateMany({
           where: { id: event.id, processedAt: null, attempts: event.attempts, nextAttemptAt: { lte: now } },
@@ -76,7 +80,10 @@ export class OutboxDispatcher implements OnModuleInit, OnModuleDestroy {
         }
       }
     } catch (error) {
-      this.logger.error('Outbox polling failed', error instanceof Error ? error.stack : String(error));
+      this.consecutiveFailures += 1;
+      const backoffMs = Math.min(1_000 * (2 ** Math.min(this.consecutiveFailures, 5)), 30_000);
+      this.nextPollAt = Date.now() + backoffMs;
+      this.logger.error(`Outbox polling failed; retrying in ${backoffMs}ms`, error instanceof Error ? error.stack : String(error));
     } finally {
       this.running = false;
     }
