@@ -67,6 +67,10 @@ describe('loadRuntimeConfig', () => {
       REDIS_URL: `rediss://:${redisPassword}@redis.example:6379`,
     };
     expect(loadRuntimeConfig(production).port).toBe(3000);
+    expect(loadRuntimeConfig({
+      ...production,
+      DATABASE_URL: 'postgresql://avnadmin:Ab12Cd34Ef56Gh78Ij90Kl12@db.example/defaultdb?sslmode=require',
+    }).port).toBe(3000);
     for (const databaseUrl of [
       undefined,
       'not-a-url',
