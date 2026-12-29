@@ -234,7 +234,13 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit() {
     const connections = [this.client, this.pubClient, this.subClient, this.revocationPublisher, this.revocationSubscriber];
-    await Promise.all(connections.map((connection) => connection.connect()));
+    // A client can already be connecting when this lifecycle hook runs.
+    // ioredis rejects a second connect() call in that state.
+    await Promise.all(
+      connections
+        .filter((connection) => connection.status === 'wait')
+        .map((connection) => connection.connect()),
+    );
     await Promise.all(connections.map((connection) => connection.ping()));
     await this.revocationSubscriber.subscribe('chat:installation-revoked');
     this.logger.log('Connected to Redis (commands, Socket.IO adapter and revocation pub/sub)');
