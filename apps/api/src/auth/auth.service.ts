@@ -47,7 +47,7 @@ export class AuthService {
           user.id, user.username, dto.installationId, dto.installationLabel, undefined, tx,
         );
         return { user, ...session };
-      });
+      }, { maxWait: 10_000, timeout: 20_000 });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('Username or email is already in use');
@@ -257,7 +257,7 @@ export class AuthService {
       });
     };
     if (transaction) await persist(transaction);
-    else await this.prisma.$transaction(persist);
+    else await this.prisma.$transaction(persist, { maxWait: 10_000, timeout: 20_000 });
     return {
       ...(await this.issueAccessToken(userId, username, familyId, installationId)),
       refreshToken,
