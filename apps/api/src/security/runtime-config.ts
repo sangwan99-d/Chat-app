@@ -62,7 +62,7 @@ export function loadRuntimeConfig(env: NodeJS.ProcessEnv): RuntimeConfig {
     }
     const weakPasswords = new Set(['chat_dev_password', 'postgres', 'password', 'changeme', 'minioadmin']);
     if (!['postgres:', 'postgresql:'].includes(database.protocol) ||
-      !database.hostname || !database.username || databasePassword.length < 32 ||
+      !database.hostname || !database.username || databasePassword.length < 24 ||
       weakPasswords.has(databasePassword.toLowerCase()) ||
       /replace-with|local-only|change-me/i.test(databasePassword)) {
       throw new Error('Production DATABASE_URL must use PostgreSQL with a unique, non-example password.');
