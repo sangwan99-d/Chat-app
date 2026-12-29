@@ -92,9 +92,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     this.client = new Redis(url, options);
     this.pubClient = this.client.duplicate(options);
     this.subClient = this.client.duplicate(options);
-    // Keep application revocation traffic isolated from Socket.IO adapter channels.
-    this.revocationPublisher = this.client.duplicate(options);
-    this.revocationSubscriber = this.client.duplicate(options);
+    // Reuse the adapter's dedicated pub/sub connections for revocation events.
+    // This keeps the deployment to three Redis TCP connections instead of five,
+    // which is friendlier to serverless instances and managed Redis limits.
+    this.revocationPublisher = this.pubClient;
+    this.revocationSubscriber = this.subClient;
     this.revocationSubscriber.on('message', (channel, message) => {
       if (channel !== 'chat:installation-revoked') return;
       try {
@@ -233,7 +235,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit() {
-    const connections = [this.client, this.pubClient, this.subClient, this.revocationPublisher, this.revocationSubscriber];
+    const connections = [this.client, this.pubClient, this.subClient];
     // A client can already be connecting when this lifecycle hook runs.
     // ioredis rejects a second connect() call in that state.
     await Promise.all(
@@ -247,7 +249,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
-    const connections = [this.client, this.pubClient, this.subClient, this.revocationPublisher, this.revocationSubscriber];
+    const connections = [this.client, this.pubClient, this.subClient];
     await Promise.all(
       connections
         .filter((connection) => connection.status !== 'end')
