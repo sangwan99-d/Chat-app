@@ -993,6 +993,174 @@ class _ConversationsPageState extends State<ConversationsPage> {
     } finally { if (mounted) setState(() => _creating = false); }
   }
 
+  Future<List<Map<String, dynamic>>?> _pickGroupMembers({
+    String title = 'Select group members',
+  }) async {
+    final searchController = TextEditingController();
+    final selected = <String, Map<String, dynamic>>{};
+    var query = '';
+    var results = <Map<String, dynamic>>[];
+    var searching = false;
+    String? searchError;
+    var requestVersion = 0;
+    var dialogOpen = true;
+
+    List<Map<String, dynamic>>? picked;
+    try {
+      picked = await showDialog<List<Map<String, dynamic>>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: Text(title),
+            content: SizedBox(
+              width: 440,
+              height: (MediaQuery.of(dialogContext).size.height * 0.58)
+                  .clamp(280.0, 460.0).toDouble(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: searchController,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Find people',
+                      hintText: 'Search by name or username',
+                      prefixIcon: Icon(Icons.search_rounded),
+                    ),
+                    onChanged: (value) async {
+                      query = value.trim();
+                      final version = ++requestVersion;
+                      if (query.length < 3) {
+                        if (dialogOpen && dialogContext.mounted) {
+                          setDialogState(() {
+                            results = [];
+                            searching = false;
+                            searchError = null;
+                          });
+                        }
+                        return;
+                      }
+                      final requested = query;
+                      setDialogState(() {
+                        searching = true;
+                        searchError = null;
+                      });
+                      try {
+                        final found = await widget.api.searchUsers(requested);
+                        if (dialogOpen && dialogContext.mounted &&
+                            version == requestVersion && query == requested) {
+                          setDialogState(() {
+                            results = found;
+                            searching = false;
+                          });
+                        }
+                      } on ChatApiException catch (error) {
+                        if (dialogOpen && dialogContext.mounted &&
+                            version == requestVersion && query == requested) {
+                          setDialogState(() {
+                            searchError = error.message;
+                            searching = false;
+                          });
+                        }
+                      } catch (_) {
+                        if (dialogOpen && dialogContext.mounted &&
+                            version == requestVersion && query == requested) {
+                          setDialogState(() {
+                            searchError = 'People could not be loaded. Please try again.';
+                            searching = false;
+                          });
+                        }
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  if (selected.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          for (final entry in selected.entries)
+                            InputChip(
+                              label: Text('@${entry.key}'),
+                              onDeleted: () => setDialogState(
+                                () => selected.remove(entry.key)),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (searching) const LinearProgressIndicator(),
+                  if (searchError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(searchError!,
+                        style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+                    ),
+                  if (query.length < 3)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('Type at least 3 characters to search.')),
+                  if (query.length >= 3 && !searching &&
+                      searchError == null && results.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('No matching people found.')),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: results.length,
+                      itemBuilder: (context, index) {
+                        final user = results[index];
+                        final username = user['username'] as String? ?? '';
+                        final display = user['displayName'] as String? ?? username;
+                        final isSelected = selected.containsKey(username);
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            child: Text(display.isEmpty ? '?' : display.substring(0, 1).toUpperCase())),
+                          title: Text(display, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('@$username'),
+                          trailing: Icon(
+                            isSelected ? Icons.check_circle : Icons.add_circle_outline,
+                            color: isSelected ? Theme.of(context).colorScheme.primary : null,
+                          ),
+                          onTap: username.isEmpty ? null : () => setDialogState(() {
+                            if (isSelected) {
+                              selected.remove(username);
+                            } else {
+                              selected[username] = user;
+                            }
+                          }),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(selected.values.toList()),
+                child: Text('Select ${selected.length}'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      dialogOpen = false;
+      requestVersion++;
+      searchController.dispose();
+    }
+    return picked;
+  }
+
   Future<void> _newGroup() async {
     if (_creating) return;
     final titleController = TextEditingController();
