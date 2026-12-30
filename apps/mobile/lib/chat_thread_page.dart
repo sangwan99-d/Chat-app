@@ -1104,6 +1104,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       final bRole = b['role'] as String? ?? 'MEMBER';
       return (priority[aRole] ?? 3).compareTo(priority[bRole] ?? 3);
     });
+    final onlineCount = memberships.where((membership) {
+      final user = membership['user'];
+      if (user is! Map) return false;
+      final userId = user['id'];
+      return userId is String && _onlineUserIds.contains(userId);
+    }).length;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1171,7 +1177,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                   const Expanded(child: Text('People in this group',
                     style: TextStyle(fontWeight: FontWeight.w800,
                       color: Color(0xFF38344F)))),
-                  Text('${_onlineUserIds.length} online',
+                  Text('$onlineCount online',
                     style: const TextStyle(color: Color(0xFF368A69),
                       fontSize: 12, fontWeight: FontWeight.w700)),
                 ]),
