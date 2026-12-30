@@ -571,7 +571,7 @@ export class MessagesService {
           pinnedAt: true,
           pinnedById: true,
           replyToMessageId: true,
-          replyTo: { select: { id: true, kind: true, content: true, deletedAt: true,
+          replyTo: { select: { id: true, kind: true, content: true, protocolVersion: true, deletedAt: true,
             sender: { select: { username: true, displayName: true } } } },
           receipts: { select: { userId: true, deliveredAt: true, readAt: true } },
           reactions: {
@@ -606,6 +606,14 @@ export class MessagesService {
               : '[Older encrypted message — content unavailable]',
             receipts: message.deletedAt ? [] : message.receipts,
             reactions: message.deletedAt ? [] : message.reactions,
+            replyTo: message.replyTo ? {
+              id: message.replyTo.id,
+              kind: message.replyTo.kind,
+              content: message.replyTo.deletedAt ? '' : message.replyTo.protocolVersion === 0
+                ? message.replyTo.content ?? '' : '[Encrypted message]',
+              deletedAt: message.replyTo.deletedAt,
+              sender: message.replyTo.sender,
+            } : null,
             pinnedAt: message.deletedAt ? null : message.pinnedAt,
             pinnedById: message.deletedAt ? null : message.pinnedById,
           };
