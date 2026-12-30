@@ -185,17 +185,20 @@ void main() {
     expect(restored?.replyToMessageId, 'reply-message-1');
   });
 
-  test('uses a different idempotency identity when the reply target changes', () async {
+  test('does not replace an unresolved message when its reply target changes', () async {
     final pending = SecurePendingMessageStore(storage: storage);
     final first = await pending.getOrCreate(
       'conversation-a', 'same text', replyToMessageId: 'reply-one',
     );
-    final second = await pending.getOrCreate(
-      'conversation-a', 'same text', replyToMessageId: 'reply-two',
+
+    await expectLater(
+      pending.getOrCreate('conversation-a', 'same text', replyToMessageId: 'reply-two'),
+      throwsStateError,
     );
 
-    expect(second, isNot(first));
-    expect((await pending.readPending('conversation-a'))?.replyToMessageId, 'reply-two');
+    final restored = await pending.readPending('conversation-a');
+    expect(restored?.id, first);
+    expect(restored?.replyToMessageId, 'reply-one');
   });
 
   test('migrates a legacy pending record without changing its retry ID', () async {
