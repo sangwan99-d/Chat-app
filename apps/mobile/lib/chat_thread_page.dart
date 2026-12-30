@@ -150,10 +150,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
       _draftController.text = draft ?? '';
       _draftController.addListener(_onDraftChanged);
       setState(() { _draftLoaded = true; _draftError = null; });
+      if (_connected) _retryPendingTextMessage();
     } catch (_) {
       if (!mounted) return;
       _draftController.addListener(_onDraftChanged);
       setState(() { _draftLoaded = true; _draftError = 'Could not load this device’s saved draft.'; });
+      if (_connected) _retryPendingTextMessage();
     }
   }
 
@@ -920,7 +922,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
 
 
   Future<void> _retryPendingTextMessage() async {
-    if (!mounted || !_connected || _sending || _selectedAttachment != null) return;
+    if (!mounted || !_draftLoaded || !_connected || _sending || _selectedAttachment != null) return;
     PendingTextMessageRecord? pending;
     try {
       pending = await _pendingMessageStore.readPending(_conversationId);
