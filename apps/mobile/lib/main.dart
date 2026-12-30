@@ -146,76 +146,271 @@ class _AuthPageState extends State<AuthPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(body: SafeArea(child: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440),
-        child: Form(key: _form, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: 68, height: 68, alignment: Alignment.center,
-              decoration: BoxDecoration(color: theme.colorScheme.primary,
-                borderRadius: BorderRadius.circular(22)),
-              child: const Icon(Icons.forum_rounded, color: Colors.white, size: 34)),
-            const SizedBox(height: 28),
-            Text(_register ? 'Create your account' : 'Welcome back',
-              style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            Text(_register ? 'A better way to stay close to your people.'
-              : 'Sign in to continue your conversations.',
-              style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-            const SizedBox(height: 28),
-            if (_register) ...[
-              TextFormField(controller: _displayName, decoration: const InputDecoration(
-                labelText: 'Display name', prefixIcon: Icon(Icons.badge_outlined)),
-                validator: (v) => v == null || v.trim().isEmpty ? 'Enter your display name.' : null),
-              const SizedBox(height: 14),
-            ],
-            TextFormField(controller: _identifier, decoration: InputDecoration(
-              labelText: _register ? 'Username' : 'Username or email',
-              prefixIcon: const Icon(Icons.person_outline_rounded)),
-              validator: (v) {
-                if (v == null || v.trim().isEmpty) return 'This field is required.';
-                if (_register && !RegExp(r'^[a-zA-Z0-9_]{3,32}$').hasMatch(v.trim())) {
-                  return 'Use 3–32 letters, numbers or underscores.';
-                }
-                return null;
-              }),
-            if (_register) ...[
-              const SizedBox(height: 14),
-              TextFormField(controller: _email, keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'Email (optional)',
-                  prefixIcon: Icon(Icons.mail_outline_rounded))),
-            ],
-            const SizedBox(height: 14),
-            TextFormField(controller: _password, obscureText: _obscure,
-              decoration: InputDecoration(labelText: 'Password',
-                prefixIcon: const Icon(Icons.lock_outline_rounded),
-                suffixIcon: IconButton(onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined))),
-              validator: (v) => v == null || v.length < 12
-                ? 'Password must be at least 12 characters.'
-                : v.length > 128 ? 'Password is too long.' : null),
-            if (_error != null) ...[
-              const SizedBox(height: 14),
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-            ],
-            const SizedBox(height: 22),
-            FilledButton(onPressed: _busy ? null : _submit,
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-              child: _busy ? const SizedBox(width: 20, height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : Text(_register ? 'Create account' : 'Sign in')),
-            TextButton(onPressed: _busy ? null : () => setState(() {
-              _register = !_register; _error = null;
-            }), child: Text(_register ? 'Already have an account? Sign in'
-              : 'New to Chat? Create an account')),
-            const SizedBox(height: 16),
-            Text('Messages sync across your devices. Message content is stored on the Chat server and is not end-to-end encrypted.',
-              textAlign: TextAlign.center, style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant)),
-          ]))),
-    ))));
+    const ink = Color(0xFF090B16);
+    const panel = Color(0xFF14182A);
+    const violet = Color(0xFF8B7CFF);
+    final fieldDecoration = InputDecoration(
+      filled: true,
+      fillColor: Colors.white.withOpacity(0.055),
+      labelStyle: const TextStyle(color: Color(0xFFB9BDD0)),
+      prefixIconColor: const Color(0xFFAAA4FF),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: Colors.white.withOpacity(0.08))),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: Colors.white.withOpacity(0.09))),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: violet, width: 1.4)),
+      errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: Color(0xFFFF7188))),
+    );
+
+    return Scaffold(
+      backgroundColor: ink,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(-0.85, -0.9), radius: 1.25,
+                  colors: [Color(0xFF29245C), ink],
+                ),
+              ),
+            ),
+          ),
+          Positioned(top: -95, right: -85,
+            child: Container(width: 250, height: 250,
+              decoration: BoxDecoration(shape: BoxShape.circle,
+                color: violet.withOpacity(0.10))),
+          ),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(22, 34, 22, 24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 850),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, child) => Opacity(
+                      opacity: value,
+                      child: Transform.translate(
+                        offset: Offset(0, 22 * (1 - value)),
+                        child: child,
+                      ),
+                    ),
+                    child: Form(
+                      key: _form,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 76, height: 76,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(25),
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [Color(0xFFA99EFF), Color(0xFF6254D9)],
+                                ),
+                                boxShadow: [BoxShadow(
+                                  color: violet.withOpacity(0.30),
+                                  blurRadius: 32, spreadRadius: 1,
+                                )],
+                              ),
+                              child: const Icon(Icons.forum_rounded,
+                                color: Colors.white, size: 37),
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          const Center(child: Text('CHAT',
+                            style: TextStyle(color: Colors.white,
+                              fontSize: 13, fontWeight: FontWeight.w800,
+                              letterSpacing: 5))),
+                          const SizedBox(height: 34),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(22, 25, 22, 22),
+                            decoration: BoxDecoration(
+                              color: panel.withOpacity(0.88),
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(color: Colors.white.withOpacity(0.09)),
+                              boxShadow: [BoxShadow(
+                                color: Colors.black.withOpacity(0.28),
+                                blurRadius: 35, offset: const Offset(0, 18),
+                              )],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 300),
+                                  transitionBuilder: (child, animation) =>
+                                    FadeTransition(opacity: animation,
+                                      child: SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: const Offset(0, 0.12),
+                                          end: Offset.zero,
+                                        ).animate(animation),
+                                        child: child,
+                                      )),
+                                  child: Column(
+                                    key: ValueKey(_register),
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(_register ? 'Create your account' : 'Welcome back',
+                                        style: const TextStyle(color: Colors.white,
+                                          fontSize: 27, height: 1.15,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.7)),
+                                      const SizedBox(height: 9),
+                                      Text(_register
+                                        ? 'Make space for the conversations that matter.'
+                                        : 'Your people. Your conversations. All in one place.',
+                                        style: const TextStyle(color: Color(0xFFAEB3C8),
+                                          fontSize: 14, height: 1.5)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 25),
+                                if (_register) ...[
+                                  TextFormField(controller: _displayName,
+                                    textCapitalization: TextCapitalization.words,
+                                    style: const TextStyle(color: Colors.white),
+                                    decoration: fieldDecoration.copyWith(
+                                      labelText: 'Display name',
+                                      prefixIcon: const Icon(Icons.badge_outlined)),
+                                    validator: (v) => v == null || v.trim().isEmpty
+                                      ? 'Enter your display name.' : null),
+                                  const SizedBox(height: 13),
+                                ],
+                                TextFormField(controller: _identifier,
+                                  style: const TextStyle(color: Colors.white),
+                                  decoration: fieldDecoration.copyWith(
+                                    labelText: _register ? 'Username' : 'Username or email',
+                                    prefixIcon: const Icon(Icons.person_outline_rounded)),
+                                  validator: (v) {
+                                    if (v == null || v.trim().isEmpty) return 'This field is required.';
+                                    if (_register && !RegExp(r'^[a-zA-Z0-9_]{3,32}$').hasMatch(v.trim())) {
+                                      return 'Use 3–32 letters, numbers or underscores.';
+                                    }
+                                    return null;
+                                  }),
+                                if (_register) ...[
+                                  const SizedBox(height: 13),
+                                  TextFormField(controller: _email,
+                                    keyboardType: TextInputType.emailAddress,
+                                    style: const TextStyle(color: Colors.white),
+                                    decoration: fieldDecoration.copyWith(
+                                      labelText: 'Email (optional)',
+                                      prefixIcon: const Icon(Icons.mail_outline_rounded))),
+                                ],
+                                const SizedBox(height: 13),
+                                TextFormField(controller: _password,
+                                  obscureText: _obscure,
+                                  style: const TextStyle(color: Colors.white),
+                                  decoration: fieldDecoration.copyWith(
+                                    labelText: 'Password',
+                                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                                    suffixIcon: IconButton(
+                                      onPressed: () => setState(() => _obscure = !_obscure),
+                                      color: const Color(0xFFAAA4FF),
+                                      icon: Icon(_obscure
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined)),
+                                  ),
+                                  validator: (v) => v == null || v.length < 12
+                                    ? 'Password must be at least 12 characters.'
+                                    : v.length > 128 ? 'Password is too long.' : null),
+                                if (_error != null) ...[
+                                  const SizedBox(height: 14),
+                                  Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFF7188).withOpacity(0.10),
+                                      borderRadius: BorderRadius.circular(13)),
+                                    child: Text(_error!,
+                                      style: const TextStyle(color: Color(0xFFFF9AAA))),
+                                  ),
+                                ],
+                                const SizedBox(height: 22),
+                                SizedBox(
+                                  height: 55,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [Color(0xFF9A8DFF), Color(0xFF6658E8)]),
+                                      borderRadius: BorderRadius.circular(16),
+                                      boxShadow: [BoxShadow(
+                                        color: violet.withOpacity(0.25),
+                                        blurRadius: 18, offset: const Offset(0, 7))],
+                                    ),
+                                    child: FilledButton(
+                                      onPressed: _busy ? null : _submit,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: Colors.transparent,
+                                        disabledBackgroundColor: Colors.white12,
+                                        shadowColor: Colors.transparent,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(16))),
+                                      child: _busy
+                                        ? const SizedBox(width: 21, height: 21,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2, color: Colors.white))
+                                        : Text(_register ? 'Create account' : 'Sign in',
+                                            style: const TextStyle(fontSize: 16,
+                                              fontWeight: FontWeight.w700)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 9),
+                                TextButton(
+                                  onPressed: _busy ? null : () => setState(() {
+                                    _register = !_register; _error = null;
+                                  }),
+                                  child: Text(_register
+                                    ? 'Already have an account?  Sign in'
+                                    : 'New to Chat?  Create an account',
+                                    style: const TextStyle(color: Color(0xFFC0B9FF),
+                                      fontWeight: FontWeight.w600)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          const Text(
+                            'Messages sync across your devices. Message content is stored on the Chat server and is not end-to-end encrypted.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Color(0xFF858BA3),
+                              fontSize: 11, height: 1.5),
+                          ),
+                          const SizedBox(height: 26),
+                          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Container(width: 24, height: 1,
+                              color: Colors.white.withOpacity(0.18)),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 12),
+                              child: Text('DESIGNED BY SAHIL SANGWAN',
+                                style: TextStyle(color: Color(0xFFAAA4FF),
+                                  fontSize: 10, fontWeight: FontWeight.w700,
+                                  letterSpacing: 2.0)),
+                            ),
+                            Container(width: 24, height: 1,
+                              color: Colors.white.withOpacity(0.18)),
+                          ]),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
