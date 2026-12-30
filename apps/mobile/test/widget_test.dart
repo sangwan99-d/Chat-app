@@ -31,8 +31,11 @@ void main() {
     final api = ChatApi(tokenStore: MemoryTokenStore());
     await tester.pumpWidget(ChatApp(api: api));
     await tester.pump(const Duration(milliseconds: 900));
-    await tester.tap(find.text(registerToggle));
-    await tester.pump(const Duration(milliseconds: 350));
+    final registerLink = find.text(registerToggle);
+    await tester.ensureVisible(registerLink);
+    await tester.pump();
+    await tester.tap(registerLink);
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Create your account'), findsOneWidget);
     expect(find.text('Display name'), findsOneWidget);
     expect(find.text('Email (optional)'), findsOneWidget);
