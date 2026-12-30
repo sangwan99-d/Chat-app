@@ -121,7 +121,6 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
         _error = null;
       });
       await _messageCache.save(_conversationId, reconciled);
-      await _messageCache.save(_conversationId, merged);
       await _markIncomingRead(page.messages);
       return reconciled.reversed.toList();
     } catch (error) {
