@@ -247,15 +247,28 @@ export class MessagesService {
           },
           select: { id: true, conversationId: true, senderId: true, kind: true, createdAt: true, replyToMessageId: true },
         });
+        const replyTo = dto.replyToMessageId ? await tx.message.findUnique({
+          where: { id: dto.replyToMessageId },
+          select: { id: true, kind: true, content: true, protocolVersion: true, deletedAt: true,
+            sender: { select: { username: true, displayName: true } } },
+        }) : null;
+        const replyPreview = replyTo ? {
+          id: replyTo.id,
+          kind: replyTo.kind,
+          content: replyTo.deletedAt ? '' : replyTo.protocolVersion === 0
+            ? replyTo.content ?? '' : '[Encrypted message]',
+          deletedAt: replyTo.deletedAt,
+          sender: replyTo.sender,
+        } : null;
         await tx.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
         await tx.outboxEvent.create({
           data: {
             eventType: 'message:new',
             aggregateId: conversationId,
-            payload: { ...created, clientMessageId: dto.clientMessageId, content },
+            payload: { ...created, clientMessageId: dto.clientMessageId, content, replyTo: replyPreview },
           },
         });
-        return { message: { ...created, clientMessageId: dto.clientMessageId, content }, duplicate: false };
+        return { message: { ...created, clientMessageId: dto.clientMessageId, content, replyTo: replyPreview }, duplicate: false };
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
