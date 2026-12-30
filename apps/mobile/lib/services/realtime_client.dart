@@ -10,7 +10,7 @@ class RealtimeClient {
   final RealtimeTokenProvider tokenProvider;
   IO.Socket? _socket;
   Timer? _retryTimer;
-  String? _conversationId;
+  final Set<String> _conversationIds = <String>{};
   int _retryAttempt = 0;
   bool _disposed = false;
   bool _connecting = false;
@@ -37,13 +37,33 @@ class RealtimeClient {
   Stream<Map<String, dynamic>> get presenceSnapshots => _presenceSnapshots.stream;
   Stream<Map<String, dynamic>> get typingUpdates => _typingUpdates.stream;
 
-  void connect(String conversationId) {
+  void connect(String conversationId) => connectConversations([conversationId]);
+
+  /// Subscribes to a bounded set of conversation rooms using one authenticated
+  /// socket. The server enforces membership and a 50-room limit per socket.
+  void connectConversations(Iterable<String> conversationIds) {
     if (_disposed) return;
-    _conversationId = conversationId;
-    _retryTimer?.cancel();
-    _retryTimer = null;
-    _retryAttempt = 0;
-    unawaited(_connectWithFreshToken());
+    final next = conversationIds.where((id) => id.isNotEmpty).take(50).toSet();
+    final removed = _conversationIds.difference(next);
+    final added = next.difference(_conversationIds);
+    _conversationIds
+      ..removeAll(removed)
+      ..addAll(added);
+    final socket = _socket;
+    if (socket != null && socket.connected) {
+      for (final id in removed) {
+        socket.emit('conversation:leave', {'conversationId': id});
+      }
+      for (final id in added) {
+        socket.emit('conversation:join', {'conversationId': id});
+      }
+    }
+    if (socket == null) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _retryAttempt = 0;
+      unawaited(_connectWithFreshToken());
+    }
   }
 
   Future<void> _connectWithFreshToken() async {
@@ -69,8 +89,9 @@ class RealtimeClient {
       socket.onConnect((_) {
         _retryAttempt = 0;
         _connection.add(true);
-        final conversationId = _conversationId;
-        if (conversationId != null) socket.emit('conversation:join', {'conversationId': conversationId});
+        for (final conversationId in _conversationIds) {
+          socket.emit('conversation:join', {'conversationId': conversationId});
+        }
       });
       socket.onDisconnect((_) {
         _connection.add(false);
@@ -111,9 +132,13 @@ class RealtimeClient {
   }
 
   void setTyping(bool typing) {
+    // Typing is a thread-level feature. Use setTypingInConversation when a
+    // socket is subscribed to multiple rooms from the conversation list.
+  }
+
+  void setTypingInConversation(String conversationId, bool typing) {
     final socket = _socket;
-    final conversationId = _conversationId;
-    if (_disposed || socket == null || !socket.connected || conversationId == null) return;
+    if (_disposed || socket == null || !socket.connected || !_conversationIds.contains(conversationId)) return;
     socket.emit('conversation:typing', {'conversationId': conversationId, 'typing': typing});
   }
 
@@ -122,6 +147,7 @@ class RealtimeClient {
     _disposed = true;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _conversationIds.clear();
     _replaceSocket();
     _messages.close(); _receipts.close(); _messageDeletions.close(); _messageEdits.close();
     _reactions.close(); _pins.close(); _connection.close();
