@@ -101,7 +101,11 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
       final profile = await widget.api.me();
       _currentUserId = (profile['user'] as Map<String, dynamic>?)?['id'] as String?;
       await _loadPeerBlockState();
-      cached = await _messageCache.read(_conversationId);
+      try {
+        cached = await _messageCache.read(_conversationId);
+      } catch (_) {
+        cached = const [];
+      }
       if (cached.isNotEmpty && mounted) {
         setState(() {
           _messages
@@ -120,7 +124,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
         _hasMoreHistory = page.hasMore;
         _error = null;
       });
-      await _messageCache.save(_conversationId, reconciled);
+      await _messageCache.save(_conversationId, reconciled).catchError((Object _) {});
       await _markIncomingRead(page.messages);
       return reconciled.reversed.toList();
     } catch (error) {
