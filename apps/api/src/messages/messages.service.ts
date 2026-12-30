@@ -274,7 +274,7 @@ export class MessagesService {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const existing = await this.prisma.message.findUnique({
           where: { senderId_clientMessageId: { senderId: userId, clientMessageId: dto.clientMessageId } },
-          select: { id: true, conversationId: true, senderId: true, kind: true, content: true, createdAt: true },
+          select: { id: true, conversationId: true, senderId: true, kind: true, content: true, createdAt: true, replyToMessageId: true },
         });
         if (existing && existing.conversationId === conversationId &&
             existing.kind === dto.kind && existing.content === content &&
