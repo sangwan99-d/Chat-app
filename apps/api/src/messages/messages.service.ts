@@ -164,6 +164,15 @@ export class MessagesService {
         if (active.length === 0) {
           throw new ForbiddenException('You are not an active member of this conversation');
         }
+        if (dto.replyToMessageId) {
+          const replyTarget = await tx.message.findFirst({
+            where: { id: dto.replyToMessageId, conversationId },
+            select: { id: true, deletedAt: true },
+          });
+          if (!replyTarget || replyTarget.deletedAt) {
+            throw new BadRequestException('Reply target must be an existing, non-deleted message in this conversation.');
+          }
+        }
         if (membership.conversation.type === 'DIRECT') {
           const peer = await tx.membership.findFirst({
             where: { conversationId, userId: { not: userId }, leftAt: null },
@@ -190,11 +199,12 @@ export class MessagesService {
 
         const existing = await tx.message.findUnique({
           where: { senderId_clientMessageId: { senderId: userId, clientMessageId: dto.clientMessageId } },
-          select: { id: true, conversationId: true, senderId: true, kind: true, content: true, createdAt: true },
+          select: { id: true, conversationId: true, senderId: true, kind: true, content: true, createdAt: true, replyToMessageId: true },
         });
         if (existing) {
           const same = existing.conversationId === conversationId &&
-            existing.kind === dto.kind && existing.content === content;
+            existing.kind === dto.kind && existing.content === content &&
+            existing.replyToMessageId === (dto.replyToMessageId ?? null);
           if (!same) throw new ConflictException('This message ID has already been used.');
           return { message: { ...existing, content }, duplicate: true };
         }
@@ -233,8 +243,9 @@ export class MessagesService {
             ciphertext: Buffer.alloc(0),
             content,
             protocolVersion: 0,
+            replyToMessageId: dto.replyToMessageId ?? null,
           },
-          select: { id: true, conversationId: true, senderId: true, kind: true, createdAt: true },
+          select: { id: true, conversationId: true, senderId: true, kind: true, createdAt: true, replyToMessageId: true },
         });
         await tx.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
         await tx.outboxEvent.create({
@@ -253,7 +264,8 @@ export class MessagesService {
           select: { id: true, conversationId: true, senderId: true, kind: true, content: true, createdAt: true },
         });
         if (existing && existing.conversationId === conversationId &&
-            existing.kind === dto.kind && existing.content === content) {
+            existing.kind === dto.kind && existing.content === content &&
+            existing.replyToMessageId === (dto.replyToMessageId ?? null)) {
           return { message: { ...existing, content }, duplicate: true };
         }
         throw new ConflictException('This message ID has already been used.');
@@ -558,6 +570,9 @@ export class MessagesService {
           deletedAt: true,
           pinnedAt: true,
           pinnedById: true,
+          replyToMessageId: true,
+          replyTo: { select: { id: true, kind: true, content: true, deletedAt: true,
+            sender: { select: { username: true, displayName: true } } } },
           receipts: { select: { userId: true, deliveredAt: true, readAt: true } },
           reactions: {
             select: { id: true, userId: true, emoji: true, createdAt: true },
