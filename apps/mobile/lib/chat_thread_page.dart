@@ -667,17 +667,86 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   }
 
 
-  String _messageText(Map<String, dynamic> message) {
-    final content = message['content'] as String? ?? '';
-    if (message['kind'] == 'FILE') {
-      try {
-        final metadata = jsonDecode(content) as Map<String, dynamic>;
-        final name = metadata['name'] as String? ?? 'Attachment';
-        final caption = metadata['caption'] as String?;
-        return caption == null || caption.trim().isEmpty ? name : '$name · $caption';
-      } catch (_) { return 'Attachment'; }
+  Map<String, dynamic>? _fileMetadata(Map<String, dynamic> message) {
+    if (message['kind'] != 'FILE' || message['deletedAt'] != null) return null;
+    try {
+      final value = jsonDecode(message['content'] as String? ?? '');
+      if (value is Map<String, dynamic>) return value;
+    } catch (_) {
+      // Older or malformed file messages still get a safe generic card.
     }
-    return content;
+    return const <String, dynamic>{};
+  }
+
+  String _formatFileSize(dynamic value) {
+    if (value is! num || value < 0) return 'File attachment';
+    final bytes = value.toInt();
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  Widget _buildFileMessageCard(Map<String, dynamic> message, bool ownMessage) {
+    final metadata = _fileMetadata(message) ?? const <String, dynamic>{};
+    final name = (metadata['name'] as String?)?.trim();
+    final safeName = name == null || name.isEmpty ? 'Attachment' : name;
+    final caption = (metadata['caption'] as String?)?.trim() ?? '';
+    final extension = safeName.contains('.') ? safeName.split('.').last.toLowerCase() : '';
+    final isImage = const {'png', 'jpg', 'jpeg', 'gif', 'webp', 'heic'}.contains(extension);
+    final isVideo = const {'mp4', 'mov', 'm4v', 'webm'}.contains(extension);
+    final isAudio = const {'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac'}.contains(extension);
+    final icon = isImage ? Icons.image_rounded : isVideo ? Icons.movie_rounded
+        : isAudio ? Icons.audio_file_rounded : Icons.insert_drive_file_rounded;
+    final foreground = ownMessage ? Colors.white : const Color(0xFF302B4B);
+    final secondary = ownMessage ? Colors.white70 : const Color(0xFF77738D);
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: ownMessage ? Colors.white.withOpacity(0.13) : const Color(0xFFF5F3FC),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: ownMessage ? Colors.white24 : const Color(0xFFE8E4F4)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 42, height: 42,
+          decoration: BoxDecoration(
+            color: ownMessage ? Colors.white.withOpacity(0.16) : const Color(0xFFE8E4FF),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: ownMessage ? Colors.white : const Color(0xFF6659D4), size: 22),
+        ),
+        const SizedBox(width: 11),
+        Flexible(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(safeName, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: foreground, fontWeight: FontWeight.w700, fontSize: 13)),
+            const SizedBox(height: 3),
+            Text(_formatFileSize(metadata['sizeBytes']),
+              style: TextStyle(color: secondary, fontSize: 11, fontWeight: FontWeight.w500)),
+            if (caption.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(caption, maxLines: 3, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: foreground, fontSize: 13, height: 1.3)),
+            ],
+          ],
+        )),
+        const SizedBox(width: 8),
+        Icon(Icons.download_rounded, color: secondary, size: 19),
+      ]),
+    );
+  }
+
+  String _messageText(Map<String, dynamic> message) {
+    final metadata = _fileMetadata(message);
+    if (metadata != null) {
+      final name = metadata['name'] as String? ?? 'Attachment';
+      final caption = metadata['caption'] as String?;
+      return caption == null || caption.trim().isEmpty ? name : '$name · $caption';
+    }
+    return message['content'] as String? ?? '';
   }
 
   Future<void> _discardPendingAttachment() async {
@@ -1469,10 +1538,13 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                                 color: ownMessage ? Colors.white.withOpacity(0.78) : const Color(0xFF77738D),
                                 fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.25)),
                             const SizedBox(height: 5),
-                            Text(_messageText(message),
-                              style: TextStyle(
-                                color: ownMessage ? Colors.white : const Color(0xFF242137),
-                                fontSize: 15, height: 1.42, fontWeight: FontWeight.w500)),
+                            if (message['kind'] == 'FILE')
+                              _buildFileMessageCard(message, ownMessage)
+                            else
+                              Text(_messageText(message),
+                                style: TextStyle(
+                                  color: ownMessage ? Colors.white : const Color(0xFF242137),
+                                  fontSize: 15, height: 1.42, fontWeight: FontWeight.w500)),
                             const SizedBox(height: 8),
                             Row(mainAxisSize: MainAxisSize.min, children: [
                               if (message['pinnedAt'] != null) ...[
