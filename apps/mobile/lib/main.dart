@@ -1744,6 +1744,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
             ),
           ),
         ],
+      ),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760),
         child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1840,6 +1841,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                             gradient: const LinearGradient(colors: [Color(0xFFE9E5FF), Color(0xFFD9D2FF)])),
                             child: Center(child: Text(title.isEmpty ? '?' : title.substring(0, 1).toUpperCase(),
                               style: const TextStyle(color: Color(0xFF5143B5), fontSize: 19, fontWeight: FontWeight.w800))),
+                          ),
                           title: Row(children: [
                             if ((conversation['myPreferences'] as Map<String, dynamic>?)?['pinnedAt'] != null)
                               Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.push_pin, size: 15, color: theme.colorScheme.primary)),
