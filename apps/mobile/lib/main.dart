@@ -7,6 +7,7 @@ import 'chat_thread_page.dart';
 import 'device_backup_page.dart';
 import 'services/device_backup_service.dart';
 import 'services/conversation_list.dart';
+import 'services/message_receipt_status.dart';
 import 'widgets/cinematic_auth_backdrop.dart';
 
 Future<void> main() async {
@@ -449,6 +450,12 @@ class ConversationsPage extends StatefulWidget {
 }
 
 class _ConversationsPageState extends State<ConversationsPage> {
+  static const _avatarPalette = <List<Color>>[
+    [Color(0xFFE9E5FF), Color(0xFFD9D2FF)],
+    [Color(0xFFE0F2FE), Color(0xFFC7E8FA)],
+    [Color(0xFFFCE7F3), Color(0xFFF8D5E8)],
+    [Color(0xFFE3F4EC), Color(0xFFCDEBDD)],
+  ];
   late Future<List<Map<String, dynamic>>> _items;
   final _username = TextEditingController();
   bool _creating = false;
@@ -1911,13 +1918,22 @@ class _ConversationsPageState extends State<ConversationsPage> {
                         final title = _title(conversation);
                         final unreadCount = (conversation['unreadCount'] as num?)?.toInt() ?? 0;
                         final isGroup = conversation['type'] == 'GROUP';
-                        final avatarPalette = <List<Color>>[
-                          [const Color(0xFFE9E5FF), const Color(0xFFD9D2FF)],
-                          [const Color(0xFFE0F2FE), const Color(0xFFC7E8FA)],
-                          [const Color(0xFFFCE7F3), const Color(0xFFF8D5E8)],
-                          [const Color(0xFFE3F4EC), const Color(0xFFCDEBDD)],
-                        ];
-                        final avatarIndex = title.codeUnits.fold<int>(0, (sum, unit) => sum + unit) % avatarPalette.length;
+                        final avatarIndex = title.codeUnits.fold<int>(0, (sum, unit) => sum + unit) % _avatarPalette.length;
+                        final messages = conversation['messages'];
+                        final latestMessage = messages is List && messages.isNotEmpty && messages.first is Map
+                            ? Map<String, dynamic>.from(messages.first as Map)
+                            : null;
+                        final memberships = conversation['memberships'];
+                        final recipientIds = memberships is List
+                            ? memberships.whereType<Map>().map((membership) => membership['user'] is Map
+                                ? (membership['user'] as Map)['id'] : null)
+                                .whereType<String>().toSet()
+                            : <String>{};
+                        final receiptLabel = latestMessage?['isMine'] == true
+                            ? MessageReceiptStatus.label(message: latestMessage!,
+                                recipientIds: recipientIds, isGroup: isGroup)
+                            : null;
+                        final preview = ConversationList.preview(conversation, now: DateTime.now());
                         return Container(
                           margin: const EdgeInsets.only(bottom: 10),
                           decoration: BoxDecoration(
@@ -1930,7 +1946,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                           leading: Stack(clipBehavior: Clip.none, children: [
                             Container(width: 52, height: 52, decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(18),
-                              gradient: LinearGradient(colors: avatarPalette[avatarIndex])),
+                              gradient: LinearGradient(colors: _avatarPalette[avatarIndex])),
                               child: Center(child: Text(
                                 title.trim().isEmpty ? '?' : title.trim().characters.first.toUpperCase(),
                                 style: const TextStyle(color: Color(0xFF5143B5),
@@ -1951,7 +1967,23 @@ class _ConversationsPageState extends State<ConversationsPage> {
                             Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontWeight: FontWeight.w700))),
                           ]),
-                          subtitle: Text(ConversationList.preview(conversation)),
+                          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min, children: [
+                              Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              if (receiptLabel != null)
+                                Padding(padding: const EdgeInsets.only(top: 3),
+                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    Icon(receiptLabel.startsWith('Seen')
+                                      ? Icons.done_all_rounded : Icons.done_rounded,
+                                      size: 13, color: receiptLabel.startsWith('Seen')
+                                        ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
+                                    const SizedBox(width: 4),
+                                    Flexible(child: Text(receiptLabel, maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant))),
+                                  ])),
+                            ]),
                           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                             if (unreadCount > 0)
                               Padding(padding: const EdgeInsets.only(right: 4),
