@@ -98,14 +98,22 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
   Future<List<Map<String, dynamic>>> _loadHistory() async {
     List<Map<String, dynamic>> cached = const [];
     try {
-      final profile = await widget.api.me();
-      _currentUserId = (profile['user'] as Map<String, dynamic>?)?['id'] as String?;
-      await _loadPeerBlockState();
       try {
         cached = await _messageCache.read(_conversationId);
       } catch (_) {
         cached = const [];
       }
+      if (cached.isNotEmpty && mounted) {
+        setState(() {
+          _messages
+            ..clear()
+            ..addAll(cached);
+          _error = null;
+        });
+      }
+      final profile = await widget.api.me();
+      _currentUserId = (profile['user'] as Map<String, dynamic>?)?['id'] as String?;
+      await _loadPeerBlockState();
       if (cached.isNotEmpty && mounted) {
         setState(() {
           _messages
