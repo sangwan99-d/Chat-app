@@ -467,6 +467,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
   StreamSubscription<Map<String, dynamic>>? _listDeleteSubscription;
   Timer? _listRefreshTimer;
   bool _listRefreshInFlight = false;
+  bool _listRefreshQueued = false;
   bool _creating = false;
   bool _profileBusy = false;
   bool _showArchived = false;
@@ -527,7 +528,11 @@ class _ConversationsPageState extends State<ConversationsPage> {
   }
 
   Future<void> _refreshFromRealtime() async {
-    if (!mounted || _listRefreshInFlight) return;
+    if (!mounted) return;
+    if (_listRefreshInFlight) {
+      _listRefreshQueued = true;
+      return;
+    }
     _listRefreshInFlight = true;
     try {
       final next = widget.api.conversations();
@@ -538,6 +543,10 @@ class _ConversationsPageState extends State<ConversationsPage> {
       // Keep the last good list visible; a later socket event or pull-to-refresh retries.
     } finally {
       _listRefreshInFlight = false;
+      if (_listRefreshQueued && mounted) {
+        _listRefreshQueued = false;
+        _scheduleConversationRefresh();
+      }
     }
   }
 
@@ -1918,7 +1927,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
             const SizedBox(height: 13),
             Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(future: _items,
               builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
+                if (snapshot.connectionState != ConnectionState.done && !snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (snapshot.hasError) return _EmptyState(icon: Icons.cloud_off_rounded,
