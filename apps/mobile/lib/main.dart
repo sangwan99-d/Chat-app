@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'device_backup_page.dart';
 import 'services/device_backup_service.dart';
 import 'services/conversation_list.dart';
 import 'services/message_receipt_status.dart';
+import 'services/realtime_client.dart';
 import 'widgets/cinematic_auth_backdrop.dart';
 
 Future<void> main() async {
@@ -458,6 +460,13 @@ class _ConversationsPageState extends State<ConversationsPage> {
   ];
   late Future<List<Map<String, dynamic>>> _items;
   final _username = TextEditingController();
+  RealtimeClient? _realtime;
+  StreamSubscription<Map<String, dynamic>>? _listMessageSubscription;
+  StreamSubscription<Map<String, dynamic>>? _listReceiptSubscription;
+  StreamSubscription<Map<String, dynamic>>? _listEditSubscription;
+  StreamSubscription<Map<String, dynamic>>? _listDeleteSubscription;
+  Timer? _listRefreshTimer;
+  bool _listRefreshInFlight = false;
   bool _creating = false;
   bool _profileBusy = false;
   bool _showArchived = false;
@@ -465,6 +474,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
   void initState() {
     super.initState();
     _items = widget.api.conversations();
+    _items.then(_syncRealtimeRooms).catchError((_) {});
+    _startConversationRealtime();
     _resumeAutomaticBackup();
   }
 
@@ -474,12 +485,67 @@ class _ConversationsPageState extends State<ConversationsPage> {
   String _conversationQuery = '';
 
   @override
-  void dispose() { _username.dispose(); super.dispose(); }
+  @override
+  void dispose() {
+    _listRefreshTimer?.cancel();
+    _listMessageSubscription?.cancel();
+    _listReceiptSubscription?.cancel();
+    _listEditSubscription?.cancel();
+    _listDeleteSubscription?.cancel();
+    _realtime?.dispose();
+    _username.dispose();
+    super.dispose();
+  }
+
+  void _startConversationRealtime() {
+    final client = RealtimeClient(
+      baseUrl: widget.api.baseUrl,
+      tokenProvider: widget.api.realtimeAccessToken,
+    );
+    _realtime = client;
+    _listMessageSubscription = client.messages.listen((_) => _scheduleConversationRefresh());
+    _listReceiptSubscription = client.receipts.listen((_) => _scheduleConversationRefresh());
+    _listEditSubscription = client.messageEdits.listen((_) => _scheduleConversationRefresh());
+    _listDeleteSubscription = client.messageDeletions.listen((_) => _scheduleConversationRefresh());
+  }
+
+  void _syncRealtimeRooms(List<Map<String, dynamic>> conversations) {
+    if (!mounted) return;
+    final ids = conversations
+        .map((conversation) => conversation['id'])
+        .whereType<String>()
+        .take(50);
+    _realtime?.connectConversations(ids);
+  }
+
+  void _scheduleConversationRefresh() {
+    if (!mounted) return;
+    _listRefreshTimer?.cancel();
+    _listRefreshTimer = Timer(const Duration(milliseconds: 300), () {
+      _refreshFromRealtime();
+    });
+  }
+
+  Future<void> _refreshFromRealtime() async {
+    if (!mounted || _listRefreshInFlight) return;
+    _listRefreshInFlight = true;
+    try {
+      final next = widget.api.conversations();
+      if (mounted) setState(() => _items = next);
+      final conversations = await next;
+      _syncRealtimeRooms(conversations);
+    } catch (_) {
+      // Keep the last good list visible; a later socket event or pull-to-refresh retries.
+    } finally {
+      _listRefreshInFlight = false;
+    }
+  }
 
   Future<void> _refresh() async {
     final next = widget.api.conversations();
     setState(() => _items = next);
-    await next;
+    final conversations = await next;
+    _syncRealtimeRooms(conversations);
   }
 
   Future<void> _editProfile() async {
