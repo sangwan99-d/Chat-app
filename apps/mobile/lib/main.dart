@@ -514,9 +514,10 @@ class _ConversationsPageState extends State<ConversationsPage> {
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
               Container(width: 38, height: 4,
                 decoration: BoxDecoration(color: const Color(0xFFD9D6E7),
                   borderRadius: BorderRadius.circular(4))),
@@ -578,7 +579,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
               const Text('DESIGNED BY SAHIL SANGWAN',
                 style: TextStyle(color: Color(0xFF8C84C9), fontSize: 9,
                   fontWeight: FontWeight.w800, letterSpacing: 2)),
-            ]),
+              ]),
+            ),
           ),
         ),
       ),
