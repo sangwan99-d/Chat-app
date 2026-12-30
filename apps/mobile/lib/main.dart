@@ -465,6 +465,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
   StreamSubscription<Map<String, dynamic>>? _listReceiptSubscription;
   StreamSubscription<Map<String, dynamic>>? _listEditSubscription;
   StreamSubscription<Map<String, dynamic>>? _listDeleteSubscription;
+  StreamSubscription<bool>? _listConnectionSubscription;
   Timer? _listRefreshTimer;
   bool _listRefreshInFlight = false;
   bool _listRefreshQueued = false;
@@ -493,6 +494,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
     _listReceiptSubscription?.cancel();
     _listEditSubscription?.cancel();
     _listDeleteSubscription?.cancel();
+    _listConnectionSubscription?.cancel();
     _realtime?.dispose();
     _username.dispose();
     super.dispose();
@@ -508,6 +510,13 @@ class _ConversationsPageState extends State<ConversationsPage> {
     _listReceiptSubscription = client.receipts.listen((_) => _scheduleConversationRefresh());
     _listEditSubscription = client.messageEdits.listen((_) => _scheduleConversationRefresh());
     _listDeleteSubscription = client.messageDeletions.listen((_) => _scheduleConversationRefresh());
+    // A reconnect can happen without any new message event (for example after
+    // this device was offline while another device marked messages as read).
+    // Refresh the authoritative conversation list so unread badges and previews
+    // converge even when the socket's missed-event window was empty.
+    _listConnectionSubscription = client.connectionChanges.listen((connected) {
+      if (connected) _scheduleConversationRefresh();
+    });
   }
 
   void _syncRealtimeRooms(List<Map<String, dynamic>> conversations) {
