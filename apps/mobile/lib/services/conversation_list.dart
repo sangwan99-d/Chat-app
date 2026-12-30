@@ -27,8 +27,9 @@ class ConversationList {
     }).toList();
   }
 
-  /// Conversation-list preview for the latest plain-text MVP message.
-  static String preview(Map<String, dynamic> conversation) {
+  /// Conversation-list preview for the latest message.
+  /// [now] is injectable so relative-date labels can be tested deterministically.
+  static String preview(Map<String, dynamic> conversation, {DateTime? now}) {
     final messages = conversation['messages'];
     if (messages is! List || messages.isEmpty || messages.first is! Map) {
       return 'No messages yet';
@@ -53,7 +54,18 @@ class ConversationList {
     final createdAt = DateTime.tryParse(latest['createdAt']?.toString() ?? '');
     if (createdAt == null) return label;
     final local = createdAt.toLocal();
+    final current = (now ?? DateTime.now()).toLocal();
+    final today = DateTime(current.year, current.month, current.day);
+    final messageDay = DateTime(local.year, local.month, local.day);
+    final dayDifference = today.difference(messageDay).inDays;
     final time = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-    return '$label · $time';
+    final dateLabel = dayDifference == 0
+        ? time
+        : dayDifference == 1
+          ? 'Yesterday'
+          : dayDifference > 1 && dayDifference < 7
+            ? const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][local.weekday - 1]
+            : '${local.day.toString().padLeft(2, '0')} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][local.month - 1]}';
+    return '$label · $dateLabel';
   }
 }
