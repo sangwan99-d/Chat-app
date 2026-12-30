@@ -1,13 +1,26 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'conversation_draft_store.dart';
+
+class _MessageCacheStorage implements SecureKeyValueStore {
+  _MessageCacheStorage() : _storage = const FlutterSecureStorage();
+  final FlutterSecureStorage _storage;
+  @override
+  Future<String?> read({required String key}) => _storage.read(key: key);
+  @override
+  Future<void> write({required String key, required String value}) =>
+      _storage.write(key: key, value: value);
+  @override
+  Future<void> delete({required String key}) => _storage.delete(key: key);
+}
 
 /// Encrypted-at-rest, device-local cache of the most recent conversation messages.
 /// Message bodies remain in platform secure storage and are never uploaded by this cache.
 class SecureConversationMessageCache {
   SecureConversationMessageCache({SecureKeyValueStore? storage})
       : _storage = storage ??
-            _PlatformSecureKeyValueStore(const FlutterSecureStorage());
+            _MessageCacheStorage();
 
   final SecureKeyValueStore _storage;
   static const int maximumMessages = 120;
