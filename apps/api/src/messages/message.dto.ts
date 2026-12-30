@@ -1,4 +1,4 @@
-import { IsIn, IsString, Length, Matches } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
 
 export class SendMessageDto {
   @IsString()
@@ -13,6 +13,10 @@ export class SendMessageDto {
   @Length(1, 4000)
   @Matches(/\S/, { message: 'content must contain a non-whitespace character' })
   content!: string;
+
+  @IsOptional()
+  @IsUUID()
+  replyToMessageId?: string;
 }
 
 export class UpdateMessageDto {
