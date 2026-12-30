@@ -535,7 +535,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: Colors.white24)),
                     child: Center(child: Text(
-                      displayName.isEmpty ? '?' : displayName.characters.first.toUpperCase(),
+                      displayName.isEmpty ? '?' : displayName.substring(0, 1).toUpperCase(),
                       style: const TextStyle(color: Colors.white, fontSize: 22,
                         fontWeight: FontWeight.w800))),
                   ),
