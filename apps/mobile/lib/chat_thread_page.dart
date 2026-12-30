@@ -114,14 +114,6 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
       final profile = await widget.api.me();
       _currentUserId = (profile['user'] as Map<String, dynamic>?)?['id'] as String?;
       await _loadPeerBlockState();
-      if (cached.isNotEmpty && mounted) {
-        setState(() {
-          _messages
-            ..clear()
-            ..addAll(cached);
-          _error = null;
-        });
-      }
       final page = await widget.api.messagesPage(_conversationId);
       final reconciled = mergeLatestMessages(cached, page.messages);
       await _refreshPinnedMessages();
