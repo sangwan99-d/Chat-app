@@ -57,6 +57,48 @@ describe('ConversationsService group management', () => {
     expect(prisma.$queryRaw).toHaveBeenCalled();
   });
 
+  it('returns receipt progress only for the caller\'s latest messages', async () => {
+    const timestamp = new Date('2026-12-30T10:00:00.000Z');
+    const receipt = { userId: 'peer-1', deliveredAt: timestamp, readAt: timestamp };
+    prisma.conversation.findMany.mockResolvedValue([
+      {
+        id: 'sent-conversation', type: ConversationType.DIRECT, title: null,
+        createdAt: timestamp, updatedAt: timestamp,
+        memberships: [{ role: MemberRole.MEMBER, user: {
+          id: 'peer-1', username: 'alice', displayName: 'Alice', avatarKey: null,
+        } }],
+        messages: [{
+          id: 'sent-message', kind: 'TEXT', senderId: ownerId, createdAt: timestamp,
+          ciphertext: Buffer.from('hello'), content: 'hello', protocolVersion: 0,
+          deletedAt: null, receipts: [receipt],
+        }],
+      },
+      {
+        id: 'received-conversation', type: ConversationType.DIRECT, title: null,
+        createdAt: timestamp, updatedAt: timestamp,
+        memberships: [{ role: MemberRole.MEMBER, user: {
+          id: 'peer-2', username: 'bob', displayName: 'Bob', avatarKey: null,
+        } }],
+        messages: [{
+          id: 'received-message', kind: 'TEXT', senderId: 'peer-2', createdAt: timestamp,
+          ciphertext: Buffer.from('hi'), content: 'hi', protocolVersion: 0,
+          deletedAt: null, receipts: [receipt],
+        }],
+      },
+    ]);
+    prisma.membership.findMany.mockResolvedValue([]);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ id: 'active-membership' }])
+      .mockResolvedValueOnce([]);
+
+    const result = await service.listMine(ownerId);
+    const sent = result.conversations.find((item: any) => item.id === 'sent-conversation');
+    const received = result.conversations.find((item: any) => item.id === 'received-conversation');
+
+    expect(sent.messages[0]).toMatchObject({ isMine: true, receipts: [receipt], content: 'hello' });
+    expect(received.messages[0]).toMatchObject({ isMine: false, receipts: [], content: 'hi' });
+  });
+
   it('does not list conversations after all active memberships have ended', async () => {
     prisma.$queryRaw.mockResolvedValueOnce([]);
     await expect(service.listMine(ownerId)).resolves.toEqual({ conversations: [] });
