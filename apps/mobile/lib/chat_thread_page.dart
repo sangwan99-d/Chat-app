@@ -936,7 +936,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
       if (!mounted) return;
       _appendMessage(message);
       if (_draftController.text.trim() == pending.content &&
-          _replyTarget?['id'] == pending.replyToMessageId) {
+          (_replyTarget == null || _replyTarget?['id'] == pending.replyToMessageId)) {
         _draftController.clear();
         _replyTarget = null;
         await _enqueueDraftWrite('');
