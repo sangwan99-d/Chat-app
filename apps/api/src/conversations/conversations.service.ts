@@ -104,7 +104,8 @@ export class ConversationsService {
           select: { role: true, user: { select: { id: true, username: true, displayName: true, avatarKey: true } } },
         },
         messages: { take: 1, orderBy: { createdAt: 'desc' },
-          select: { id: true, kind: true, senderId: true, createdAt: true, ciphertext: true, content: true, protocolVersion: true, deletedAt: true } },
+          select: { id: true, kind: true, senderId: true, createdAt: true, ciphertext: true, content: true, protocolVersion: true, deletedAt: true,
+            receipts: { select: { userId: true, deliveredAt: true, readAt: true } } } },
       },
     });
     const conversationIds = conversations.map((item: any) => item.id);
@@ -137,6 +138,10 @@ export class ConversationsService {
         const { ciphertext, content, ...metadata } = message;
         return {
           ...metadata,
+          isMine: message.senderId === userId,
+          // Only the sender needs recipient-level receipt details. Other members
+          // receive no per-user receipt data for someone else's message.
+          receipts: message.senderId === userId && !message.deletedAt ? message.receipts : [],
           content: message.deletedAt ? '' : content ??
             (message.protocolVersion === 0 ? Buffer.from(ciphertext).toString('utf8') : ''),
         };
