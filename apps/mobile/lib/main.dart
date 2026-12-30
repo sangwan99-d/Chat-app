@@ -26,7 +26,16 @@ class ChatApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: seed),
-        scaffoldBackgroundColor: const Color(0xFFF7F7FB),
+        scaffoldBackgroundColor: const Color(0xFFF5F4FA),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF5F4FA),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: false,
+          titleTextStyle: TextStyle(color: Color(0xFF17152B), fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.6),
+          iconTheme: IconThemeData(color: Color(0xFF5145B8)),
+        ),
+        cardTheme: CardThemeData(color: Colors.white, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20)), side: BorderSide(color: Color(0xFFECEAF5)))),
         inputDecorationTheme: InputDecorationTheme(
           filled: true, fillColor: Colors.white,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
@@ -1200,7 +1209,14 @@ class _ConversationsPageState extends State<ConversationsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Chat', style: TextStyle(fontWeight: FontWeight.w800)),
+      appBar: AppBar(title: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 34, height: 34, decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          gradient: const LinearGradient(colors: [Color(0xFF9B8CFF), Color(0xFF6254D9)])),
+          child: const Icon(Icons.forum_rounded, color: Colors.white, size: 19)),
+        const SizedBox(width: 10),
+        const Text('Chat', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+      ]),
         actions: [IconButton(tooltip: 'Device backup', icon: const Icon(Icons.cloud_upload_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeviceBackupPage(api: widget.api)))), IconButton(tooltip: 'How Chat handles your data', icon: const Icon(Icons.info_outline_rounded), onPressed: _showPrivacyNotice), IconButton(tooltip: 'Privacy settings', icon: const Icon(Icons.privacy_tip_outlined), onPressed: _profileBusy ? null : _managePrivacy),
           IconButton(tooltip: 'Export account data', icon: const Icon(Icons.download_rounded), onPressed: _profileBusy ? null : _exportAccountData),
           IconButton(tooltip: 'Edit profile', icon: const Icon(Icons.account_circle_outlined), onPressed: _profileBusy ? null : _editProfile),
@@ -1218,12 +1234,30 @@ class _ConversationsPageState extends State<ConversationsPage> {
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760),
         child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Messages', style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800, letterSpacing: -1)),
-            const SizedBox(height: 6),
-            Text('Your conversations, all in one place.',
-              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-            const SizedBox(height: 20),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 21),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(26),
+                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                  colors: [Color(0xFF292454), Color(0xFF5143A8), Color(0xFF7668DC)]),
+                boxShadow: [BoxShadow(color: const Color(0xFF6558E8).withOpacity(0.18), blurRadius: 24, offset: const Offset(0, 10))],
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const Expanded(child: Text('YOUR SPACE,\nYOUR PEOPLE.', style: TextStyle(color: Colors.white, fontSize: 24, height: 1.12, fontWeight: FontWeight.w900, letterSpacing: -0.7))),
+                  Container(width: 54, height: 54, decoration: BoxDecoration(color: Colors.white.withOpacity(0.13), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white24)), child: const Icon(Icons.forum_rounded, color: Colors.white, size: 28)),
+                ]),
+                const SizedBox(height: 10),
+                Text('Every conversation starts somewhere.', style: TextStyle(color: Colors.white.withOpacity(0.78), fontSize: 13)),
+              ]),
+            ),
+            const SizedBox(height: 22),
+            Row(children: [
+              Expanded(child: Text('Your conversations', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5))),
+              Text('CHAT', style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w900, letterSpacing: 2)),
+            ]),
+            const SizedBox(height: 13),
             Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(future: _items,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
@@ -1279,10 +1313,20 @@ class _ConversationsPageState extends State<ConversationsPage> {
                         final conversation = filtered[i];
                         final title = _title(conversation);
                         final unreadCount = (conversation['unreadCount'] as num?)?.toInt() ?? 0;
-                        return ListTile(contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                          leading: CircleAvatar(radius: 25, backgroundColor: theme.colorScheme.primaryContainer,
-                            child: Text(title.isEmpty ? '?' : title.substring(0, 1).toUpperCase(),
-                              style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold))),
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: const Color(0xFFECEAF5)),
+                            boxShadow: [BoxShadow(color: const Color(0xFF211A55).withOpacity(0.035), blurRadius: 16, offset: const Offset(0, 5))],
+                          ),
+                          child: ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          leading: Container(width: 52, height: 52, decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            gradient: const LinearGradient(colors: [Color(0xFFE9E5FF), Color(0xFFD9D2FF)])),
+                            child: Center(child: Text(title.isEmpty ? '?' : title.substring(0, 1).toUpperCase(),
+                              style: const TextStyle(color: Color(0xFF5143B5), fontSize: 19, fontWeight: FontWeight.w800))),
                           title: Row(children: [
                             if ((conversation['myPreferences'] as Map<String, dynamic>?)?['pinnedAt'] != null)
                               Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.push_pin, size: 15, color: theme.colorScheme.primary)),
@@ -1307,7 +1351,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                                 conversation: {...conversation, 'title': title}),
                             ));
                             if (mounted) await _refresh();
-                          });
+                          }));
                       }))),
                 ]);
               })),
