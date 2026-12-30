@@ -21,7 +21,7 @@ class ChatThreadPage extends StatefulWidget {
   State<ChatThreadPage> createState() => _ChatThreadPageState();
 }
 
-class _ChatThreadPageState extends State<ChatThreadPage> {
+class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObserver {
   late Future<List<Map<String, dynamic>>> _history;
   RealtimeClient? _realtime;
   StreamSubscription<Map<String, dynamic>>? _messageSubscription;
@@ -85,6 +85,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _history = _loadHistory();
     _loadDraft();
     _startRealtime();
@@ -1023,7 +1024,13 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncAfterReconnect();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _messageScrollController.dispose();
     _selectedAttachment?.bytes?.fillRange(0, _selectedAttachment!.bytes!.length, 0);
     _messageSubscription?.cancel();
