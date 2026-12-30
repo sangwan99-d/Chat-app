@@ -11,6 +11,7 @@ class RealtimeClient {
   IO.Socket? _socket;
   Timer? _retryTimer;
   final Set<String> _conversationIds = <String>{};
+  String? _activeTypingConversationId;
   int _retryAttempt = 0;
   bool _disposed = false;
   bool _connecting = false;
@@ -37,7 +38,10 @@ class RealtimeClient {
   Stream<Map<String, dynamic>> get presenceSnapshots => _presenceSnapshots.stream;
   Stream<Map<String, dynamic>> get typingUpdates => _typingUpdates.stream;
 
-  void connect(String conversationId) => connectConversations([conversationId]);
+  void connect(String conversationId) {
+    _activeTypingConversationId = conversationId;
+    connectConversations([conversationId]);
+  }
 
   /// Subscribes to a bounded set of conversation rooms using one authenticated
   /// socket. The server enforces membership and a 50-room limit per socket.
@@ -132,8 +136,8 @@ class RealtimeClient {
   }
 
   void setTyping(bool typing) {
-    // Typing is a thread-level feature. Use setTypingInConversation when a
-    // socket is subscribed to multiple rooms from the conversation list.
+    final conversationId = _activeTypingConversationId;
+    if (conversationId != null) setTypingInConversation(conversationId, typing);
   }
 
   void setTypingInConversation(String conversationId, bool typing) {
@@ -148,6 +152,7 @@ class RealtimeClient {
     _retryTimer?.cancel();
     _retryTimer = null;
     _conversationIds.clear();
+    _activeTypingConversationId = null;
     _replaceSocket();
     _messages.close(); _receipts.close(); _messageDeletions.close(); _messageEdits.close();
     _reactions.close(); _pins.close(); _connection.close();
