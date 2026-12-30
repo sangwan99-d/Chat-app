@@ -66,7 +66,7 @@ void main() {
     expect((await cache.read('conversation-b')).single['id'], 'b');
   });
 
-  test('rejects empty conversation identifiers', () {
-    expect(() => cache.read('  '), throwsArgumentError);
+  test('rejects empty conversation identifiers', () async {
+    await expectLater(cache.read('  '), throwsArgumentError);
   });
 }
