@@ -1,3 +1,4 @@
+// ignore_for_file: deprecated_member_use
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -48,8 +49,8 @@ class _OrbPainter extends CustomPainter {
     final glow = Paint()
       ..shader = RadialGradient(
         colors: [
-          const Color(0xFF8B7CFF).withOpacity(0.19),
-          const Color(0xFF6254D9).withOpacity(0.07),
+          const Color(0xFF8B7CFF).withValues(alpha: 0.19),
+          const Color(0xFF6254D9).withValues(alpha: 0.07),
           Colors.transparent,
         ],
       ).createShader(Rect.fromCircle(center: center, radius: radius * 1.9));
@@ -58,11 +59,11 @@ class _OrbPainter extends CustomPainter {
     final spherePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.85
-      ..color = const Color(0xFFB8B0FF).withOpacity(0.34);
+      ..color = const Color(0xFFB8B0FF).withValues(alpha: 0.34);
     final brightPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.25
-      ..color = const Color(0xFFD8D2FF).withOpacity(0.62);
+      ..color = const Color(0xFFD8D2FF).withValues(alpha: 0.62);
 
     Offset project(double x, double y, double z) {
       final cy = math.cos(angle);
@@ -121,7 +122,7 @@ class _OrbPainter extends CustomPainter {
       final orbitPaint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = orbit == 0 ? 1.1 : 0.7
-        ..color = const Color(0xFF9C91FF).withOpacity(orbit == 0 ? 0.38 : 0.22);
+        ..color = const Color(0xFF9C91FF).withValues(alpha: orbit == 0 ? 0.38 : 0.22);
       final rect = Rect.fromCenter(
         center: center,
         width: radius * (orbit == 0 ? 3.05 : 2.55),
@@ -136,7 +137,7 @@ class _OrbPainter extends CustomPainter {
     }
 
     // A few soft particles keep the backdrop alive without competing with text.
-    final particlePaint = Paint()..color = const Color(0xFFC8C1FF).withOpacity(0.5);
+    final particlePaint = Paint()..color = const Color(0xFFC8C1FF).withValues(alpha: 0.5);
     for (var i = 0; i < 18; i++) {
       final phase = angle + i * 2.399;
       final distance = radius * (1.35 + (i % 4) * 0.34);
