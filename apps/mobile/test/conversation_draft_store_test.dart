@@ -226,12 +226,18 @@ void main() {
     expect(jsonDecode(storage.values['chat.pending-message.conversation-a']!)['version'], 2);
   });
 
-  test('creates a new pending ID when the payload changes', () async {
+  test('does not overwrite an unresolved pending message with edited text', () async {
     final pending = SecurePendingMessageStore(storage: storage);
     final first = await pending.getOrCreate('conversation-a', 'hello');
-    final changed = await pending.getOrCreate('conversation-a', 'hello again');
 
-    expect(changed, isNot(first));
+    await expectLater(
+      pending.getOrCreate('conversation-a', 'hello again'),
+      throwsStateError,
+    );
+
+    final restored = await pending.readPending('conversation-a');
+    expect(restored?.id, first);
+    expect(restored?.content, 'hello');
   });
 
   test('concurrent pending sends share one retry identity', () async {
