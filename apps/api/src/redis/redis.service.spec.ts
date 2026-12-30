@@ -48,13 +48,13 @@ describe('RedisService revocation pub/sub', () => {
   it('uses a dedicated publisher and subscriber for installation revocations', async () => {
     await service.onModuleInit();
 
-    expect(mockConnections).toHaveLength(5);
-    expect(mockConnections[4].subscribe).toHaveBeenCalledWith('chat:installation-revoked');
+    expect(mockConnections).toHaveLength(3);
+    expect(mockConnections[2].subscribe).toHaveBeenCalledWith('chat:installation-revoked');
     expect(mockConnections.every((connection) => connection.connect.mock.calls.length === 1)).toBe(true);
     expect(mockConnections.every((connection) => connection.ping.mock.calls.length === 1)).toBe(true);
 
     await service.publishInstallationRevoked('user-1', 'installation-1');
-    expect(mockConnections[3].publish).toHaveBeenCalledWith(
+    expect(mockConnections[1].publish).toHaveBeenCalledWith(
       'chat:installation-revoked',
       JSON.stringify({ userId: 'user-1', installationId: 'installation-1' }),
     );
@@ -66,7 +66,7 @@ describe('RedisService revocation pub/sub', () => {
     const second = jest.fn();
     service.onInstallationRevoked(first);
     const unsubscribe = service.onInstallationRevoked(second);
-    const onMessage = mockConnections[4].handlers.get('message');
+    const onMessage = mockConnections[2].handlers.get('message');
 
     onMessage('unrelated-channel', JSON.stringify({ userId: 'user-1', installationId: 'installation-1' }));
     onMessage('chat:installation-revoked', '{malformed');
@@ -162,7 +162,7 @@ describe('RedisService revocation pub/sub', () => {
 
   it('closes every Redis connection during module shutdown', async () => {
     await service.onModuleDestroy();
-    expect(mockConnections).toHaveLength(5);
+    expect(mockConnections).toHaveLength(3);
     expect(mockConnections.every((connection) => connection.quit.mock.calls.length === 1)).toBe(true);
   });
 });
