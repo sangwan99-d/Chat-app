@@ -487,6 +487,157 @@ class _ConversationsPageState extends State<ConversationsPage> {
     }
   }
 
+  Future<void> _openAccountHub() async {
+    if (_profileBusy) return;
+    Map<String, dynamic> user = const {};
+    setState(() => _profileBusy = true);
+    try {
+      final profile = await widget.api.me();
+      user = profile['user'] as Map<String, dynamic>? ?? const {};
+    } on ChatApiException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)));
+      return;
+    } finally {
+      if (mounted) setState(() => _profileBusy = false);
+    }
+    if (!mounted) return;
+    final displayName = user['displayName'] as String? ?? 'Your account';
+    final username = user['username'] as String? ?? '';
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) => Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFFF8F7FC),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(width: 38, height: 4,
+                decoration: BoxDecoration(color: const Color(0xFFD9D6E7),
+                  borderRadius: BorderRadius.circular(4))),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft, end: Alignment.bottomRight,
+                    colors: [Color(0xFF292454), Color(0xFF7668DC)]),
+                ),
+                child: Row(children: [
+                  Container(width: 54, height: 54,
+                    decoration: BoxDecoration(color: Colors.white.withOpacity(0.16),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.white24)),
+                    child: Center(child: Text(
+                      displayName.isEmpty ? '?' : displayName.characters.first.toUpperCase(),
+                      style: const TextStyle(color: Colors.white, fontSize: 22,
+                        fontWeight: FontWeight.w800))),
+                  ),
+                  const SizedBox(width: 13),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 17,
+                        fontWeight: FontWeight.w800)),
+                    if (username.isNotEmpty)
+                      Text('@$username', style: const TextStyle(color: Color(0xFFD5D0FF))),
+                    const SizedBox(height: 3),
+                    const Text('CHAT ACCOUNT', style: TextStyle(color: Color(0xFFBDB5FF),
+                      fontSize: 9, letterSpacing: 1.8, fontWeight: FontWeight.w800)),
+                  ])),
+                  const Icon(Icons.verified_user_outlined, color: Colors.white70),
+                ]),
+              ),
+              const SizedBox(height: 18),
+              _accountHubTile(sheetContext, Icons.account_circle_outlined,
+                'Edit profile', 'Update your display name', 'profile'),
+              _accountHubTile(sheetContext, Icons.privacy_tip_outlined,
+                'Privacy settings', 'Read receipts and online visibility', 'privacy'),
+              _accountHubTile(sheetContext, Icons.lock_reset_rounded,
+                'Change password', 'Update your sign-in credentials', 'password'),
+              _accountHubTile(sheetContext, Icons.devices_rounded,
+                'Devices and sessions', 'Review signed-in devices', 'devices'),
+              _accountHubTile(sheetContext, Icons.block_rounded,
+                'Blocked users', 'Manage people you have blocked', 'blocked'),
+              const Divider(height: 20),
+              _accountHubTile(sheetContext, Icons.cloud_upload_outlined,
+                'Device backup', 'Manage local device backups', 'backup'),
+              _accountHubTile(sheetContext, Icons.download_rounded,
+                'Export account data', 'Copy a portable JSON export', 'export'),
+              _accountHubTile(sheetContext, Icons.info_outline_rounded,
+                'How Chat handles your data', 'Understand storage and privacy', 'privacy-info'),
+              _accountHubTile(sheetContext, Icons.logout_rounded,
+                'Sign out', 'Sign out of this device', 'signout',
+                color: const Color(0xFFB9435B)),
+              const SizedBox(height: 8),
+              const Text('DESIGNED BY SAHIL SANGWAN',
+                style: TextStyle(color: Color(0xFF8C84C9), fontSize: 9,
+                  fontWeight: FontWeight.w800, letterSpacing: 2)),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'profile': await _editProfile(); break;
+      case 'privacy': await _managePrivacy(); break;
+      case 'password': await _changePassword(); break;
+      case 'devices':
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => InstallationsPage(api: widget.api)));
+        break;
+      case 'blocked':
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => BlockedUsersPage(api: widget.api)));
+        break;
+      case 'backup':
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => DeviceBackupPage(api: widget.api)));
+        break;
+      case 'export': await _exportAccountData(); break;
+      case 'privacy-info': await _showPrivacyNotice(); break;
+      case 'signout':
+        final confirm = await showDialog<bool>(context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Sign out of Chat?'),
+            content: const Text('You can sign back in any time with your account credentials.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Sign out')),
+            ],
+          ));
+        if (confirm == true && mounted) {
+          await widget.api.logout();
+          if (mounted) widget.onSignOut();
+        }
+        break;
+    }
+  }
+
+  Widget _accountHubTile(BuildContext sheetContext, IconData icon,
+      String title, String subtitle, String value, {Color? color}) {
+    final tint = color ?? const Color(0xFF6254D9);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      leading: Container(width: 42, height: 42,
+        decoration: BoxDecoration(color: tint.withOpacity(0.09),
+          borderRadius: BorderRadius.circular(14)),
+        child: Icon(icon, color: tint, size: 21)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
+      trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFFAAA6BC)),
+      onTap: () => Navigator.pop(sheetContext, value),
+    );
+  }
+
   Future<void> _showPrivacyNotice() async {
     await showDialog<void>(
       context: context,
@@ -1217,20 +1368,32 @@ class _ConversationsPageState extends State<ConversationsPage> {
         const SizedBox(width: 10),
         const Text('Chat', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
       ]),
-        actions: [IconButton(tooltip: 'Device backup', icon: const Icon(Icons.cloud_upload_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeviceBackupPage(api: widget.api)))), IconButton(tooltip: 'How Chat handles your data', icon: const Icon(Icons.info_outline_rounded), onPressed: _showPrivacyNotice), IconButton(tooltip: 'Privacy settings', icon: const Icon(Icons.privacy_tip_outlined), onPressed: _profileBusy ? null : _managePrivacy),
-          IconButton(tooltip: 'Export account data', icon: const Icon(Icons.download_rounded), onPressed: _profileBusy ? null : _exportAccountData),
-          IconButton(tooltip: 'Edit profile', icon: const Icon(Icons.account_circle_outlined), onPressed: _profileBusy ? null : _editProfile),
-          IconButton(tooltip: 'Change password', icon: const Icon(Icons.lock_reset_rounded), onPressed: _profileBusy ? null : _changePassword),
-          IconButton(tooltip: 'Create group', icon: const Icon(Icons.group_add_rounded),
-          onPressed: _creating ? null : _newGroup),
-          IconButton(tooltip: 'Blocked users', icon: const Icon(Icons.block_rounded),
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => BlockedUsersPage(api: widget.api)))),
-          IconButton(tooltip: 'Devices and sessions', icon: const Icon(Icons.devices_rounded),
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => InstallationsPage(api: widget.api))),),
-          IconButton(tooltip: 'Sign out', icon: const Icon(Icons.logout_rounded),
-          onPressed: () async { await widget.api.logout(); widget.onSignOut(); })]),
+        actions: [
+          IconButton(
+            tooltip: 'Create group',
+            onPressed: _creating ? null : _newGroup,
+            icon: const Icon(Icons.group_add_rounded),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: IconButton(
+              tooltip: 'Account and settings',
+              onPressed: _profileBusy ? null : _openAccountHub,
+              icon: _profileBusy
+                  ? const SizedBox(width: 20, height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : Container(
+                      width: 34, height: 34,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF9B8CFF), Color(0xFF6254D9)]),
+                      ),
+                      child: const Icon(Icons.person_rounded, color: Colors.white, size: 20),
+                    ),
+            ),
+          ),
+        ],
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760),
         child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
