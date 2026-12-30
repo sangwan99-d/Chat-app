@@ -247,6 +247,7 @@ class ChatApi {
     required String content,
     String kind = 'TEXT',
     String? clientMessageId,
+    String? replyToMessageId,
   }) async {
     final normalized = content.trim();
     if (normalized.isEmpty || normalized.length > 4000) {
@@ -261,6 +262,7 @@ class ChatApi {
       'clientMessageId': idempotencyId,
       'kind': kind,
       'content': normalized,
+      if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
     });
     final message = result['message'];
     if (message is! Map<String, dynamic>) {
