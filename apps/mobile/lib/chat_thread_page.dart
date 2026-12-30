@@ -401,6 +401,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     if (index < 0) return;
     setState(() => _messages[index] = {..._messages[index],
       'content': event['content'], 'editedAt': event['editedAt']});
+    _persistMessageCache();
   }
 
   void _applyDeletion(Map<String, dynamic> event) {
@@ -412,7 +413,6 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     setState(() {
       _messages[index] = {..._messages[index], 'deletedAt': event['deletedAt'], 'ciphertext': '', 'content': '', 'pinnedAt': null, 'pinnedById': null};
     });
-    _persistMessageCache();
     _persistMessageCache();
   }
 
@@ -428,6 +428,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     if (event['action'] == 'added' && emoji is String) reactions.add({'userId': userId, 'emoji': emoji});
     message['reactions'] = reactions;
     setState(() => _messages[index] = message);
+    _persistMessageCache();
   }
   void _applyPin(Map<String, dynamic> event) {
     if (event['conversationId'] != _conversationId || !mounted) return;
@@ -1097,6 +1098,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
         _messages.insertAll(0, page.messages.reversed.where((m) => !known.contains(m['id'])));
         _hasMoreHistory = page.hasMore;
       });
+      _persistMessageCache();
       await _markIncomingRead(page.messages);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
