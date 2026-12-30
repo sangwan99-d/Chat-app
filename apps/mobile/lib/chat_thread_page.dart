@@ -1098,6 +1098,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: const Color(0xFFF5F4FA),
+        surfaceTintColor: Colors.transparent,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -1331,9 +1333,15 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         )),
         SafeArea(top: false, child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          decoration: BoxDecoration(color: theme.colorScheme.surface,
-            border: Border(top: BorderSide(color: theme.dividerColor))),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: const Border(top: BorderSide(color: Color(0xFFECEAF5))),
+            boxShadow: [BoxShadow(
+              color: const Color(0xFF211A55).withOpacity(0.045),
+              blurRadius: 18, offset: const Offset(0, -5),
+            )],
+          ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               const Icon(Icons.chat_bubble_outline_rounded, size: 16),
@@ -1398,10 +1406,24 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
               maxLines: 3,
               maxLength: _selectedAttachment == null ? 4000 : 3500,
               decoration: InputDecoration(
-                hintText: _draftLoaded ? 'Message…' : 'Loading…',
+                hintText: _draftLoaded ? 'Write a message…' : 'Loading…',
                 counterText: '',
+                filled: true,
+                fillColor: const Color(0xFFF6F5FB),
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 14),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  borderSide: const BorderSide(color: Color(0xFFECEAF5)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  borderSide: const BorderSide(color: Color(0xFF8B7CFF), width: 1.3),
+                ),
               ),
             ),
             if (_draftError != null) Padding(
