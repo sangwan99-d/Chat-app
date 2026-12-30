@@ -887,7 +887,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                       setDialogState(() { results = found; searching = false; });
                     }
                   } on ChatApiException catch (e) {
-                    if (dialogContext.mounted && query == requested) {
+                    if (dialogOpen && dialogContext.mounted && query == requested && version == requestVersion) {
                       setDialogState(() { searchError = e.message; searching = false; });
                     }
                   } catch (_) {
@@ -1015,7 +1015,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
             title: const Text('Create a group'),
             content: SizedBox(
               width: 460,
-              height: 520,
+              height: (MediaQuery.of(dialogContext).size.height * 0.62)
+                  .clamp(300.0, 520.0).toDouble(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
