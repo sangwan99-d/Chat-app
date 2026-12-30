@@ -45,12 +45,14 @@ describe('RedisService revocation pub/sub', () => {
     service = new RedisService(config as any);
   });
 
-  it('uses a dedicated publisher and subscriber for installation revocations', async () => {
+  it('reuses the adapter publisher and subscriber for installation revocations', async () => {
     await service.onModuleInit();
 
     expect(mockConnections).toHaveLength(3);
     expect(mockConnections[2].subscribe).toHaveBeenCalledWith('chat:installation-revoked');
-    expect(mockConnections.every((connection) => connection.connect.mock.calls.length === 1)).toBe(true);
+    // All mocked connections begin in the ready state; onModuleInit must not
+    // call connect() again because ioredis rejects duplicate connect attempts.
+    expect(mockConnections.every((connection) => connection.connect.mock.calls.length === 0)).toBe(true);
     expect(mockConnections.every((connection) => connection.ping.mock.calls.length === 1)).toBe(true);
 
     await service.publishInstallationRevoked('user-1', 'installation-1');
