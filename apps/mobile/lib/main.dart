@@ -135,6 +135,12 @@ class _AuthPageState extends State<AuthPage> {
       if (mounted) widget.onSignedIn();
     } on ChatApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    } catch (error) {
+      // Never leave authentication failures silent (for example secure-storage
+      // platform errors that are not wrapped by ChatApiException).
+      debugPrint('Authentication submission failed: $error');
+      if (mounted) setState(() => _error =
+        'Sign-in could not be completed. Please try again. If this continues, contact support.');
     } finally { if (mounted) setState(() => _busy = false); }
   }
 
