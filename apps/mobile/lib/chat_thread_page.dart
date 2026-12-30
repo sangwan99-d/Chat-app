@@ -73,6 +73,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
   static const Duration _draftAutosaveDelay = Duration(milliseconds: 700);
   final Set<String> _receiptRequests = {};
   bool _connected = false;
+  bool _syncInFlight = false;
+  bool _syncQueued = false;
   bool _presenceKnown = false;
   final Set<String> _onlineUserIds = {};
   bool _loadingMore = false;
@@ -312,6 +314,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
   }
 
   Future<void> _syncAfterReconnect() async {
+    if (!mounted) return;
+    if (_syncInFlight) {
+      _syncQueued = true;
+      return;
+    }
+    _syncInFlight = true;
     try {
       final page = await widget.api.messagesPage(_conversationId);
       if (!mounted) return;
@@ -324,7 +332,16 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
       });
       await _refreshPinnedMessages();
       await _markIncomingRead(page.messages);
-    } catch (_) {}
+    } catch (_) {
+      // Keep the last good history visible; the next reconnect or foreground
+      // resume will retry the authoritative server reconciliation.
+    } finally {
+      _syncInFlight = false;
+      if (_syncQueued && mounted) {
+        _syncQueued = false;
+        unawaited(_syncAfterReconnect());
+      }
+    }
   }
 
   void _applyReceipt(Map<String, dynamic> receipt) {
