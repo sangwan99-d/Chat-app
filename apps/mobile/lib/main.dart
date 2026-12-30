@@ -978,143 +978,221 @@ class _ConversationsPageState extends State<ConversationsPage> {
     } finally { if (mounted) setState(() => _creating = false); }
   }
 
-  Future<List<Map<String, dynamic>>?> _pickGroupMembers({String title = 'Select group members'}) async {
+  Future<void> _newGroup() async {
+    if (_creating) return;
+    final titleController = TextEditingController();
     final searchController = TextEditingController();
+    final selected = <String, Map<String, dynamic>>{};
     var query = '';
     var results = <Map<String, dynamic>>[];
-    final selected = <String, Map<String, dynamic>>{};
     var searching = false;
     String? searchError;
-    final picked = await showDialog<List<Map<String, dynamic>>>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text(title),
-          content: SizedBox(width: 440, height: 420, child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: searchController,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Find people',
-                  hintText: 'Search by name or username',
-                  prefixIcon: Icon(Icons.search_rounded),
-                ),
-                onChanged: (value) async {
-                  query = value.trim();
-                  if (query.length < 3) {
-                    setDialogState(() { results = []; searching = false; searchError = null; });
-                    return;
-                  }
-                  final requested = query;
-                  setDialogState(() { searching = true; searchError = null; });
-                  try {
-                    final found = await widget.api.searchUsers(requested);
-                    if (dialogContext.mounted && query == requested) {
-                      setDialogState(() { results = found; searching = false; });
-                    }
-                  } on ChatApiException catch (e) {
-                    if (dialogContext.mounted && query == requested) {
-                      setDialogState(() { searchError = e.message; searching = false; });
-                    }
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-              if (selected.isNotEmpty) Wrap(spacing: 6, runSpacing: 2, children: [
-                for (final entry in selected.entries)
-                  InputChip(
-                    label: Text('@${entry.key}'),
-                    onDeleted: () => setDialogState(() => selected.remove(entry.key)),
-                  ),
-              ]),
-              if (searching) const LinearProgressIndicator(),
-              if (searchError != null) Text(searchError!,
-                style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
-              if (query.length < 3) const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Type at least 3 characters to search.')),
-              if (query.length >= 3 && !searching && searchError == null && results.isEmpty)
-                const Padding(padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('No matching people found.')),
-              Expanded(child: ListView.builder(
-                itemCount: results.length,
-                itemBuilder: (context, index) {
-                  final user = results[index];
-                  final username = user['username'] as String? ?? '';
-                  final display = user['displayName'] as String? ?? username;
-                  final isSelected = selected.containsKey(username);
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(child: Text(display.isEmpty ? '?' : display[0].toUpperCase())),
-                    title: Text(display, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text('@$username'),
-                    trailing: Icon(isSelected ? Icons.check_circle : Icons.add_circle_outline,
-                      color: isSelected ? Theme.of(context).colorScheme.primary : null),
-                    onTap: () => setDialogState(() {
-                      if (isSelected) {
-                        selected.remove(username);
-                      } else if (username.isNotEmpty) {
-                        selected[username] = user;
-                      }
-                    }),
-                  );
-                },
-              )),
-            ],
-          )),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel')),
-            FilledButton(
-              onPressed: selected.isEmpty ? null
-                : () => Navigator.pop(dialogContext, selected.values.toList()),
-              child: Text('Select ${selected.length}'),
-            ),
-          ],
-        ),
-      ),
-    );
-    searchController.dispose();
-    return picked;
-  }
+    var requestVersion = 0;
+    var dialogOpen = true;
 
-  Future<void> _newGroup() async {
-    final titleController = TextEditingController();
-    final title = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Create a group'),
-        content: SizedBox(width: 420, child: TextField(
-          controller: titleController, autofocus: true, maxLength: 100,
-          decoration: const InputDecoration(labelText: 'Group name'))),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () {
-              final value = titleController.text.trim();
-              if (value.isNotEmpty) Navigator.pop(dialogContext, value);
-            },
-            child: const Text('Continue'),
+    Map<String, dynamic>? result;
+    try {
+      result = await showDialog<Map<String, dynamic>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Create a group'),
+            content: SizedBox(
+              width: 460,
+              height: 520,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: titleController,
+                    autofocus: true,
+                    maxLength: 100,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Group name',
+                      hintText: 'Give your group a name',
+                      prefixIcon: Icon(Icons.groups_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: searchController,
+                    decoration: const InputDecoration(
+                      labelText: 'Add people',
+                      hintText: 'Search by name or username',
+                      prefixIcon: Icon(Icons.search_rounded),
+                    ),
+                    onChanged: (value) async {
+                      query = value.trim();
+                      final version = ++requestVersion;
+                      if (query.length < 3) {
+                        if (dialogOpen && dialogContext.mounted) {
+                          setDialogState(() {
+                            results = [];
+                            searching = false;
+                            searchError = null;
+                          });
+                        }
+                        return;
+                      }
+                      final requested = query;
+                      setDialogState(() {
+                        searching = true;
+                        searchError = null;
+                      });
+                      try {
+                        final found = await widget.api.searchUsers(requested);
+                        if (dialogOpen && dialogContext.mounted &&
+                            version == requestVersion && query == requested) {
+                          setDialogState(() {
+                            results = found;
+                            searching = false;
+                          });
+                        }
+                      } on ChatApiException catch (error) {
+                        if (dialogOpen && dialogContext.mounted &&
+                            version == requestVersion && query == requested) {
+                          setDialogState(() {
+                            searchError = error.message;
+                            searching = false;
+                          });
+                        }
+                      } catch (_) {
+                        if (dialogOpen && dialogContext.mounted &&
+                            version == requestVersion && query == requested) {
+                          setDialogState(() {
+                            searchError = 'People could not be loaded. Please try again.';
+                            searching = false;
+                          });
+                        }
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  if (selected.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          for (final entry in selected.entries)
+                            InputChip(
+                              label: Text('@${entry.key}'),
+                              onDeleted: () => setDialogState(
+                                () => selected.remove(entry.key)),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (searching) const LinearProgressIndicator(),
+                  if (searchError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(searchError!,
+                        style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+                    ),
+                  if (query.length < 3)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('Type at least 3 characters to find people.')),
+                  if (query.length >= 3 && !searching &&
+                      searchError == null && results.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('No matching people found.')),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: results.length,
+                      itemBuilder: (context, index) {
+                        final user = results[index];
+                        final username = user['username'] as String? ?? '';
+                        final display = user['displayName'] as String? ?? username;
+                        final isSelected = selected.containsKey(username);
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            child: Text(display.isEmpty ? '?' : display.substring(0, 1).toUpperCase())),
+                          title: Text(display, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('@$username'),
+                          trailing: Icon(
+                            isSelected ? Icons.check_circle : Icons.add_circle_outline,
+                            color: isSelected ? Theme.of(context).colorScheme.primary : null,
+                          ),
+                          onTap: username.isEmpty ? null : () => setDialogState(() {
+                            if (isSelected) {
+                              selected.remove(username);
+                            } else {
+                              selected[username] = user;
+                            }
+                          }),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton.icon(
+                onPressed: titleController.text.trim().isEmpty || selected.isEmpty
+                    ? null
+                    : () => Navigator.of(dialogContext).pop({
+                        'title': titleController.text.trim(),
+                        'members': selected.values.toList(),
+                      }),
+                icon: const Icon(Icons.group_add_rounded),
+                label: Text('Create group · ${selected.length}'),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
-    titleController.dispose();
-    if (title == null || !mounted) return;
-    final members = await _pickGroupMembers();
-    if (members == null || members.isEmpty || !mounted) return;
+        ),
+      );
+    } finally {
+      dialogOpen = false;
+      requestVersion++;
+      titleController.dispose();
+      searchController.dispose();
+    }
+
+    if (result == null || !mounted) return;
+    final title = result['title'] as String?;
+    final members = result['members'] as List<Map<String, dynamic>>?;
+    if (title == null || title.isEmpty || members == null || members.isEmpty) return;
+
     setState(() => _creating = true);
     try {
       await widget.api.createGroupConversation(
         title: title,
-        participantUsernames: members.map((user) => user['username'] as String).toList(),
+        participantUsernames: members
+            .map((user) => user['username'])
+            .whereType<String>()
+            .toList(),
       );
       await _refresh();
-    } on ChatApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$title created.')),
+        );
+      }
+    } on ChatApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
+    } catch (error) {
+      debugPrint('Group creation failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('The group could not be created. Please try again.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _creating = false);
     }
