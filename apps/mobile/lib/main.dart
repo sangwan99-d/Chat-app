@@ -995,6 +995,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
 
   Future<List<Map<String, dynamic>>?> _pickGroupMembers({
     String title = 'Select group members',
+    Set<String> excludeUsernames = const {},
   }) async {
     final searchController = TextEditingController();
     final selected = <String, Map<String, dynamic>>{};
@@ -1112,6 +1113,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                       itemBuilder: (context, index) {
                         final user = results[index];
                         final username = user['username'] as String? ?? '';
+                        if (excludeUsernames.contains(username)) return const SizedBox.shrink();
                         final display = user['displayName'] as String? ?? username;
                         final isSelected = selected.containsKey(username);
                         return ListTile(
@@ -1472,6 +1474,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
           .map((entry) => entry['user'])
           .whereType<Map<String, dynamic>>()
           .where((user) => user['username'] is String)
+          .where((user) => (user['role'] as String? ?? 'MEMBER') != 'OWNER')
           .toList();
       if (candidates.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1520,7 +1523,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
       final entries = memberships is List
           ? memberships.whereType<Map<String, dynamic>>().toList()
           : <Map<String, dynamic>>[];
-      final members = entries.map((entry) => entry['user']).whereType<Map<String, dynamic>>()
+      final members = entries.where((entry) => (entry['role'] as String? ?? 'MEMBER') != 'OWNER')
+          .map((entry) => entry['user']).whereType<Map<String, dynamic>>()
           .where((user) => user['username'] is String).toList();
       if (members.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1565,7 +1569,13 @@ class _ConversationsPageState extends State<ConversationsPage> {
     }
 
     if (action == 'add') {
-      final members = await _pickGroupMembers(title: 'Add members');
+      final currentUsernames = (item['memberships'] as List? ?? const [])
+          .whereType<Map>()
+          .map((entry) => (entry['user'] as Map?)?['username'])
+          .whereType<String>()
+          .toSet();
+      final members = await _pickGroupMembers(
+        title: 'Add members', excludeUsernames: currentUsernames);
       if (members == null || members.isEmpty || !mounted) return;
       try {
         final usernames = members.map((user) => user['username'] as String).toList();
@@ -1577,30 +1587,105 @@ class _ConversationsPageState extends State<ConversationsPage> {
       return;
     }
 
-    final value = TextEditingController();
-    final label = action == 'rename' ? 'New group name' : 'Username to remove';
-    final answer = await showDialog<String>(
+    if (action == 'rename') {
+      final value = TextEditingController(text: item['title'] as String? ?? '');
+      final answer = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Rename group'),
+          content: TextField(
+            controller: value,
+            autofocus: true,
+            maxLength: 100,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Group name'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final next = value.text.trim();
+                if (next.isNotEmpty) Navigator.pop(dialogContext, next);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+      value.dispose();
+      if (answer == null || !mounted) return;
+      try {
+        await widget.api.updateGroupTitle(id, answer);
+        await _refresh();
+      } on ChatApiException catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
+    }
+
+    final entries = (item['memberships'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .where((entry) => (entry['role'] as String? ?? 'MEMBER') != 'OWNER')
+        .toList();
+    final candidates = entries
+        .map((entry) => entry['user'])
+        .whereType<Map<String, dynamic>>()
+        .where((user) => user['username'] is String)
+        .toList();
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('There are no removable members in this group.')));
+      return;
+    }
+    final username = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(label),
-        content: TextField(controller: value, autofocus: true,
-          decoration: InputDecoration(hintText: action == 'rename' ? 'Team' : 'alice')),
+        title: const Text('Remove a member'),
+        content: SizedBox(
+          width: 420,
+          child: ListView(
+            shrinkWrap: true,
+            children: candidates.map((user) {
+              final name = user['username'] as String;
+              final display = user['displayName'] as String? ?? name;
+              return ListTile(
+                leading: CircleAvatar(child: Text(
+                  display.isEmpty ? '?' : display.substring(0, 1).toUpperCase())),
+                title: Text(display),
+                subtitle: Text('@$name'),
+                trailing: const Icon(Icons.person_remove_outlined),
+                onTap: () => Navigator.pop(dialogContext, name),
+              );
+            }).toList(),
+          ),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, value.text.trim()),
-            child: const Text('Save')),
         ],
       ),
     );
-    value.dispose();
-    if (answer == null || answer.isEmpty || !mounted) return;
+    if (username == null || !mounted) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove member?'),
+        content: Text('@$username will be removed from this group.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(dialogContext).colorScheme.error),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
     try {
-      if (action == 'rename') {
-        await widget.api.updateGroupTitle(id, answer);
-      } else {
-        await widget.api.removeGroupMember(id, answer);
-      }
+      await widget.api.removeGroupMember(id, username);
       await _refresh();
     } on ChatApiException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
