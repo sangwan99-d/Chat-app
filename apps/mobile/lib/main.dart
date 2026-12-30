@@ -1009,6 +1009,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                     autofocus: true,
                     maxLength: 100,
                     textCapitalization: TextCapitalization.words,
+                    onChanged: (_) => setDialogState(() {}),
                     decoration: const InputDecoration(
                       labelText: 'Group name',
                       hintText: 'Give your group a name',
