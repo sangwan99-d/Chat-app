@@ -749,7 +749,6 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   void _startReply(Map<String, dynamic> message) {
     if (message['id'] is! String || message['deletedAt'] != null) return;
     setState(() => _replyTarget = Map<String, dynamic>.from(message));
-    FocusScope.of(context).requestFocus(FocusNode());
   }
 
   Widget _buildReplyPreview(Map<String, dynamic> message, {required bool ownMessage, required bool compact}) {
@@ -975,6 +974,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         await _pendingMessageStore.clear(_conversationId, expectedId: retryId);
       }
       if (!mounted) return;
+      if (_replyTarget != null) {
+        message = {...message, 'replyTo': Map<String, dynamic>.from(_replyTarget!)};
+      }
       _appendMessage(message);
       _draftController.clear();
       _selectedAttachment = null;
