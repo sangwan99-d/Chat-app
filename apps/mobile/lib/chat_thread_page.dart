@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'services/chat_api.dart';
 import 'services/realtime_client.dart';
 import 'services/message_receipt_status.dart';
@@ -411,9 +412,24 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           const SizedBox(height: 12),
           if (_pinnedMessages.isEmpty) const Text('No pinned messages.'),
           for (final message in _pinnedMessages)
-            ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.push_pin_outlined),
-              title: Text(_kindLabel(message['kind'])),
-              subtitle: Text('Message · ${message['pinnedAt'] ?? ''}')),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.push_pin_outlined),
+              title: Text(
+                _messageText(message),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                '${_kindLabel(message['kind'])} · ${message['pinnedAt'] ?? ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+              onTap: message['id'] is String
+                  ? () => _jumpToMessage(message['id'] as String)
+                  : null,
+            ),
         ]),
       )),
     );
@@ -437,6 +453,42 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not ${pinned ? 'unpin' : 'pin'} message: $error')));
     }
+  }
+
+  Future<void> _copyMessage(Map<String, dynamic> message) async {
+    if (message['deletedAt'] != null) return;
+    final text = _messageText(message).trim();
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Message copied'),
+          duration: Duration(milliseconds: 1400),
+        ),
+      );
+    }
+  }
+
+  void _jumpToMessage(String messageId) {
+    final key = _messageKeys[messageId];
+    final targetContext = key?.currentContext;
+    if (targetContext == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Load the message in history first, then try again.')),
+      );
+      return;
+    }
+    Navigator.of(context).maybePop();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !targetContext.mounted) return;
+      Scrollable.ensureVisible(
+        targetContext,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
+        alignment: 0.35,
+      );
+    });
   }
 
   Future<void> _toggleReaction(Map<String, dynamic> message, String emoji) async {
@@ -1474,10 +1526,19 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                                   else if (action.startsWith('react:')) _toggleReaction(message, action.substring(6));
                                   else if (action == 'pin') _togglePin(message);
                                   else if (action == 'download') _downloadAttachment(message);
+                                  else if (action == 'copy') _copyMessage(message);
                                 },
                                 itemBuilder: (context) => [
                                   if (ownMessage && message['kind'] == 'TEXT' && message['protocolVersion'] == 0)
                                     const PopupMenuItem(value: 'edit', child: Text('Edit message')),
+                                  const PopupMenuItem(
+                                    value: 'copy',
+                                    child: Row(children: [
+                                      Icon(Icons.copy_rounded, size: 18),
+                                      SizedBox(width: 10),
+                                      Text('Copy message'),
+                                    ]),
+                                  ),
                                   if (message['kind'] == 'FILE')
                                     const PopupMenuItem(value: 'download', child: Text('Download file')),
                                   for (final emoji in _reactionEmojis)
