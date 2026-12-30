@@ -1890,7 +1890,19 @@ class _ConversationsPageState extends State<ConversationsPage> {
                   Expanded(child: filtered.isEmpty
                     ? _EmptyState(icon: Icons.search_off_rounded,
                         title: _showArchived ? 'No archived conversations' : 'No matching conversations',
-                        subtitle: _showArchived ? 'Conversations you archive will appear here.' : 'Try another name or username.')
+                        subtitle: _showArchived
+                          ? 'Conversations you archive will appear here.'
+                          : 'Try another name or username.',
+                        action: _conversationQuery.isNotEmpty
+                          ? TextButton.icon(
+                              onPressed: () => setState(() => _conversationQuery = ''),
+                              icon: const Icon(Icons.close_rounded),
+                              label: const Text('Clear search'))
+                          : _showArchived
+                            ? TextButton(
+                                onPressed: () => setState(() => _showArchived = false),
+                                child: const Text('Back to all chats'))
+                            : null)
                     : RefreshIndicator(onRefresh: _refresh, child: ListView.separated(
                       itemCount: filtered.length,
                       separatorBuilder: (_, __) => const Divider(height: 1, indent: 76),
@@ -1898,6 +1910,14 @@ class _ConversationsPageState extends State<ConversationsPage> {
                         final conversation = filtered[i];
                         final title = _title(conversation);
                         final unreadCount = (conversation['unreadCount'] as num?)?.toInt() ?? 0;
+                        final isGroup = conversation['type'] == 'GROUP';
+                        final avatarPalette = <List<Color>>[
+                          [const Color(0xFFE9E5FF), const Color(0xFFD9D2FF)],
+                          [const Color(0xFFE0F2FE), const Color(0xFFC7E8FA)],
+                          [const Color(0xFFFCE7F3), const Color(0xFFF8D5E8)],
+                          [const Color(0xFFE3F4EC), const Color(0xFFCDEBDD)],
+                        ];
+                        final avatarIndex = title.codeUnits.fold<int>(0, (sum, unit) => sum + unit) % avatarPalette.length;
                         return Container(
                           margin: const EdgeInsets.only(bottom: 10),
                           decoration: BoxDecoration(
@@ -1907,12 +1927,24 @@ class _ConversationsPageState extends State<ConversationsPage> {
                             boxShadow: [BoxShadow(color: const Color(0xFF211A55).withOpacity(0.035), blurRadius: 16, offset: const Offset(0, 5))],
                           ),
                           child: ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          leading: Container(width: 52, height: 52, decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(18),
-                            gradient: const LinearGradient(colors: [Color(0xFFE9E5FF), Color(0xFFD9D2FF)])),
-                            child: Center(child: Text(title.isEmpty ? '?' : title.substring(0, 1).toUpperCase(),
-                              style: const TextStyle(color: Color(0xFF5143B5), fontSize: 19, fontWeight: FontWeight.w800))),
-                          ),
+                          leading: Stack(clipBehavior: Clip.none, children: [
+                            Container(width: 52, height: 52, decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              gradient: LinearGradient(colors: avatarPalette[avatarIndex])),
+                              child: Center(child: Text(
+                                title.trim().isEmpty ? '?' : title.trim().characters.first.toUpperCase(),
+                                style: const TextStyle(color: Color(0xFF5143B5),
+                                  fontSize: 19, fontWeight: FontWeight.w800))),
+                            ),
+                            if (isGroup)
+                              Positioned(right: -4, bottom: -4,
+                                child: Container(width: 22, height: 22,
+                                  decoration: BoxDecoration(color: const Color(0xFF5143B5),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 2)),
+                                  child: const Icon(Icons.groups_rounded,
+                                    size: 12, color: Colors.white))),
+                          ]),
                           title: Row(children: [
                             if ((conversation['myPreferences'] as Map<String, dynamic>?)?['pinnedAt'] != null)
                               Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.push_pin, size: 15, color: theme.colorScheme.primary)),
