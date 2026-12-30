@@ -11,6 +11,7 @@ import 'services/conversation_draft_store.dart';
 import 'services/multipart_attachment_uploader.dart';
 import 'services/attachment_download_service.dart';
 import 'services/message_sync.dart';
+import 'services/message_cache.dart';
 
 class ChatThreadPage extends StatefulWidget {
   const ChatThreadPage({super.key, required this.api, required this.conversation, this.draftStore});
@@ -41,6 +42,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
   bool _loadingPinned = false;
   late final ConversationDraftStore _draftStore = widget.draftStore ?? SecureConversationDraftStore();
   late final SecurePendingMessageStore _pendingMessageStore = SecurePendingMessageStore();
+  late final SecureConversationMessageCache _messageCache = SecureConversationMessageCache();
   late final SecurePendingAttachmentStore _pendingAttachmentStore = SecurePendingAttachmentStore();
   final TextEditingController _draftController = TextEditingController();
   bool _draftLoaded = false;
@@ -94,23 +96,46 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
   }
 
   Future<List<Map<String, dynamic>>> _loadHistory() async {
+    List<Map<String, dynamic>> cached = const [];
     try {
       final profile = await widget.api.me();
       _currentUserId = (profile['user'] as Map<String, dynamic>?)?['id'] as String?;
       await _loadPeerBlockState();
+      cached = await _messageCache.read(_conversationId);
+      if (cached.isNotEmpty && mounted) {
+        setState(() {
+          _messages
+            ..clear()
+            ..addAll(cached);
+          _error = null;
+        });
+      }
       final page = await widget.api.messagesPage(_conversationId);
+      final reconciled = mergeLatestMessages(cached, page.messages);
       await _refreshPinnedMessages();
       if (mounted) setState(() {
-        _messages..clear()..addAll(page.messages.reversed);
+        _messages
+          ..clear()
+          ..addAll(reconciled);
         _hasMoreHistory = page.hasMore;
         _error = null;
       });
+      await _messageCache.save(_conversationId, reconciled);
+      await _messageCache.save(_conversationId, merged);
       await _markIncomingRead(page.messages);
-      return page.messages;
+      return reconciled.reversed.toList();
     } catch (error) {
+      if (cached.isNotEmpty) {
+        // Keep the last securely cached page visible while the network is down.
+        return cached.reversed.toList();
+      }
       if (mounted) setState(() => _error = error.toString());
       rethrow;
     }
+  }
+
+  void _persistMessageCache() {
+    unawaited(_messageCache.save(_conversationId, _messages).catchError((Object _) {}));
   }
 
   Future<void> _loadDraft() async {
@@ -217,7 +242,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     _connectionSubscription = client.connectionChanges.listen((connected) {
       if (mounted) setState(() => _connected = connected);
       if (connected && _typingActive) _realtime?.setTyping(true);
-      if (connected) _syncAfterReconnect();
+      if (connected) {
+        _syncAfterReconnect();
+        _retryPendingTextMessage();
+      }
     });
     client.connect(_conversationId);
   }
@@ -330,6 +358,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
           ..addAll(merged);
         _hasMoreHistory = page.hasMore;
       });
+      _persistMessageCache();
       await _refreshPinnedMessages();
       await _markIncomingRead(page.messages);
     } catch (_) {
@@ -363,6 +392,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
       message['receipts'] = receipts;
       _messages[index] = message;
     });
+    _persistMessageCache();
   }
 
   void _applyEdit(Map<String, dynamic> event) {
@@ -382,6 +412,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     setState(() {
       _messages[index] = {..._messages[index], 'deletedAt': event['deletedAt'], 'ciphertext': '', 'content': '', 'pinnedAt': null, 'pinnedById': null};
     });
+    _persistMessageCache();
+    _persistMessageCache();
   }
 
   void _applyReaction(Map<String, dynamic> event) {
@@ -407,6 +439,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     if (index < 0) return;
     setState(() => _messages[index] = {..._messages[index],
       'pinnedAt': event['pinnedAt'], 'pinnedById': event['pinnedById']});
+    _persistMessageCache();
   }
 
   Future<void> _refreshPinnedMessages() async {
@@ -579,6 +612,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     if (message['conversationId'] != _conversationId) return;
     if (_messages.any((item) => item['id'] == message['id'])) return;
     if (mounted) setState(() => _messages.add(message));
+    _persistMessageCache();
     unawaited(_markIncomingRead([message]));
   }
 
@@ -881,6 +915,37 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
   }
 
 
+  Future<void> _retryPendingTextMessage() async {
+    if (!mounted || !_connected || _sending || _selectedAttachment != null) return;
+    PendingTextMessageRecord? pending;
+    try {
+      pending = await _pendingMessageStore.readPending(_conversationId);
+      if (pending == null || !mounted || !_connected || _sending) return;
+      setState(() => _sending = true);
+      final message = await widget.api.sendMessage(
+        conversationId: _conversationId,
+        content: pending.content,
+        clientMessageId: pending.id,
+        replyToMessageId: pending.replyToMessageId,
+      );
+      await _pendingMessageStore.clear(_conversationId, expectedId: pending.id);
+      if (!mounted) return;
+      _appendMessage(message);
+      if (_draftController.text.trim() == pending.content &&
+          _replyTarget?['id'] == pending.replyToMessageId) {
+        _draftController.clear();
+        _replyTarget = null;
+        await _enqueueDraftWrite('');
+      }
+    } catch (_) {
+      // Keep the secure pending record and draft. A later reconnect/resume retries
+      // with the same idempotency key, so an accepted-but-unacknowledged send
+      // cannot create a duplicate message.
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   Future<void> _sendMessage() async {
     final content = _draftController.text.trim();
     final file = _selectedAttachment;
@@ -982,6 +1047,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
       } else {
         final retryId = await _pendingMessageStore.getOrCreate(
           _conversationId, content,
+          replyToMessageId: _replyTarget?['id'] as String?,
         );
         message = await widget.api.sendMessage(
           conversationId: _conversationId,
@@ -1042,7 +1108,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _syncAfterReconnect();
+    if (state == AppLifecycleState.resumed) {
+      _syncAfterReconnect();
+      _retryPendingTextMessage();
+    }
   }
 
   @override
