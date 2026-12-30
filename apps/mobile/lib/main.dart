@@ -1765,23 +1765,77 @@ class _ConversationsPageState extends State<ConversationsPage> {
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760),
         child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(22, 22, 22, 21),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(26),
-                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-                  colors: [Color(0xFF292454), Color(0xFF5143A8), Color(0xFF7668DC)]),
-                boxShadow: [BoxShadow(color: const Color(0xFF6558E8).withOpacity(0.18), blurRadius: 24, offset: const Offset(0, 10))],
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 850),
+              curve: Curves.easeOutCubic,
+              builder: (context, progress, child) => Opacity(
+                opacity: progress,
+                child: Transform.translate(
+                  offset: Offset(0, 18 * (1 - progress)),
+                  child: child,
+                ),
               ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  const Expanded(child: Text('YOUR SPACE,\nYOUR PEOPLE.', style: TextStyle(color: Colors.white, fontSize: 24, height: 1.12, fontWeight: FontWeight.w900, letterSpacing: -0.7))),
-                  Container(width: 54, height: 54, decoration: BoxDecoration(color: Colors.white.withOpacity(0.13), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white24)), child: const Icon(Icons.forum_rounded, color: Colors.white, size: 28)),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(22, 22, 22, 21),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(26),
+                  gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                    colors: [Color(0xFF292454), Color(0xFF5143A8), Color(0xFF7668DC)]),
+                  boxShadow: [BoxShadow(color: const Color(0xFF6558E8).withOpacity(0.18), blurRadius: 24, offset: const Offset(0, 10))],
+                ),
+                child: Stack(children: [
+                  Positioned(
+                    right: -18,
+                    top: -26,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 118,
+                        height: 118,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white.withOpacity(0.09), width: 1.2),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      const Expanded(child: Text('YOUR SPACE,\nYOUR PEOPLE.', style: TextStyle(color: Colors.white, fontSize: 24, height: 1.12, fontWeight: FontWeight.w900, letterSpacing: -0.7))),
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: -0.12, end: 0.0),
+                        duration: const Duration(milliseconds: 1000),
+                        curve: Curves.easeOutBack,
+                        builder: (context, angle, child) => Transform.rotate(angle: angle, child: child),
+                        child: Container(
+                          width: 54,
+                          height: 54,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.13),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: const Icon(Icons.forum_rounded, color: Colors.white, size: 28),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 10),
+                    Text('Every conversation starts somewhere.', style: TextStyle(color: Colors.white.withOpacity(0.78), fontSize: 13)),
+                    const SizedBox(height: 15),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.lock_outline_rounded, color: Color(0xFFD8D2FF), size: 13),
+                      const SizedBox(width: 6),
+                      Text('YOUR SPACE TO CONNECT', style: TextStyle(
+                        color: Colors.white.withOpacity(0.72),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.6,
+                      )),
+                    ]),
+                  ]),
                 ]),
-                const SizedBox(height: 10),
-                Text('Every conversation starts somewhere.', style: TextStyle(color: Colors.white.withOpacity(0.78), fontSize: 13)),
-              ]),
+              ),
             ),
             const SizedBox(height: 22),
             Row(children: [
