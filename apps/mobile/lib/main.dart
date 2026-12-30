@@ -217,26 +217,41 @@ class _AuthPageState extends State<AuthPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Center(
-                            child: Container(
-                              width: 76, height: 76,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(25),
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [Color(0xFFA99EFF), Color(0xFF6254D9)],
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0.72, end: 1),
+                            duration: const Duration(milliseconds: 1100),
+                            curve: Curves.easeOutBack,
+                            builder: (context, scale, child) => Transform.rotate(
+                              angle: -0.10 * (1 - scale),
+                              child: Transform.scale(scale: scale, child: child),
+                            ),
+                            child: Center(
+                              child: Container(
+                                width: 76, height: 76,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(25),
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [Color(0xFFA99EFF), Color(0xFF6254D9)],
+                                  ),
+                                  boxShadow: [BoxShadow(
+                                    color: violet.withOpacity(0.30),
+                                    blurRadius: 32, spreadRadius: 1,
+                                  )],
                                 ),
-                                boxShadow: [BoxShadow(
-                                  color: violet.withOpacity(0.30),
-                                  blurRadius: 32, spreadRadius: 1,
-                                )],
+                                child: const Icon(Icons.forum_rounded,
+                                  color: Colors.white, size: 37),
                               ),
-                              child: const Icon(Icons.forum_rounded,
-                                color: Colors.white, size: 37),
                             ),
                           ),
                           const SizedBox(height: 22),
+                          const Center(child: Text('PRIVATE CONVERSATIONS • REAL CONNECTIONS',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Color(0xFF8F87D6),
+                              fontSize: 9, fontWeight: FontWeight.w700,
+                              letterSpacing: 2.1))),
+                          const SizedBox(height: 10),
                           const Center(child: Text('CHAT',
                             style: TextStyle(color: Colors.white,
                               fontSize: 13, fontWeight: FontWeight.w800,
