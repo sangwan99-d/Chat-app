@@ -1192,63 +1192,139 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                   '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
                 final messageId = message['id'] as String?;
                 final messageKey = messageId == null ? null : _messageKeys.putIfAbsent(messageId, () => GlobalKey());
-                return Align(key: messageKey, alignment: ownMessage ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 320),
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: ownMessage ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(16)),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                      const SizedBox(width: 10),
-                      Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(message['deletedAt'] != null ? 'Message deleted' : _kindLabel(message['kind']),
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                        if (message['deletedAt'] == null) Text('${_messageText(message)} · $time${message['editedAt'] != null ? ' · edited' : ''}',
-                          style: theme.textTheme.labelSmall),
-                        if (message['pinnedAt'] != null) Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.push_pin, size: 13, color: theme.colorScheme.primary),
-                          const SizedBox(width: 4), Text('Pinned', style: theme.textTheme.labelSmall),
-                        ]),
-                        if (ownMessage && message['deletedAt'] == null) Text(_receiptLabel(message),
-                          style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary)),
-                        if (message['deletedAt'] == null && (message['reactions'] as List? ?? const []).isNotEmpty)
-                          Wrap(spacing: 4, children: (() {
-                            final counts = <String,int>{};
-                            for (final r in (message['reactions'] as List).whereType<Map>()) {
-                              final e = r['emoji']; if (e is String) counts[e] = (counts[e] ?? 0) + 1;
-                            }
-                            return counts.entries.map((e) => ActionChip(
-                              visualDensity: VisualDensity.compact,
-                              label: Text('${e.key} ${e.value}'),
-                              onPressed: () => _toggleReaction(message, e.key),
-                            )).toList();
-                          })()),
-                      ])),
-                      if (message['deletedAt'] == null) PopupMenuButton<String>(
-                        tooltip: 'Message actions',
-                        onSelected: (action) {
-                          if (action == 'edit') _editMessage(message);
-                          else if (action == 'delete') _deleteMessage(message);
-                          else if (action.startsWith('react:')) _toggleReaction(message, action.substring(6));
-                          else if (action == 'pin') _togglePin(message);
-                          else if (action == 'download') _downloadAttachment(message);
-                        },
-                        itemBuilder: (context) => [
-                          if (ownMessage && message['kind'] == 'TEXT' && message['protocolVersion'] == 0 && message['deletedAt'] == null)
-                            const PopupMenuItem(value: 'edit', child: Text('Edit message')),
-                          if (message['kind'] == 'FILE')
-                            const PopupMenuItem(value: 'download', child: Text('Download file')),
-                          for (final emoji in _reactionEmojis) PopupMenuItem(value: 'react:$emoji', child: Text('React $emoji')),
-                          PopupMenuItem(value: 'pin', child: Text(message['pinnedAt'] == null ? 'Pin message' : 'Unpin message')),
-                          if (ownMessage) const PopupMenuItem(value: 'delete', child: Text('Delete for everyone')),
+                final reactions = (message['reactions'] as List? ?? const []).whereType<Map>().toList();
+                final reactionCounts = <String, int>{};
+                for (final reaction in reactions) {
+                  final emoji = reaction['emoji'];
+                  if (emoji is String) reactionCounts[emoji] = (reactionCounts[emoji] ?? 0) + 1;
+                }
+                return Align(
+                  key: messageKey,
+                  alignment: ownMessage ? Alignment.centerRight : Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 340),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.fromLTRB(15, 12, 10, 10),
+                      decoration: BoxDecoration(
+                        gradient: ownMessage
+                            ? const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFF7668F2), Color(0xFF5849CE)],
+                              )
+                            : null,
+                        color: ownMessage ? null : Colors.white,
+                        borderRadius: BorderRadius.only(
+                          topLeft: const Radius.circular(21),
+                          topRight: const Radius.circular(21),
+                          bottomLeft: Radius.circular(ownMessage ? 21 : 6),
+                          bottomRight: Radius.circular(ownMessage ? 6 : 21),
+                        ),
+                        border: ownMessage ? null : Border.all(color: const Color(0xFFECEAF5)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF241B65).withOpacity(ownMessage ? 0.12 : 0.045),
+                            blurRadius: ownMessage ? 18 : 12,
+                            offset: const Offset(0, 5),
+                          ),
                         ],
-                        icon: const Icon(Icons.more_vert, size: 18),
                       ),
-                    ]),
-                  ));
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (message['deletedAt'] != null)
+                            Text('Message deleted',
+                              style: TextStyle(fontWeight: FontWeight.w600,
+                                color: ownMessage ? Colors.white : const Color(0xFF28253A)))
+                          else ...[
+                            Text(_kindLabel(message['kind']),
+                              style: TextStyle(
+                                color: ownMessage ? Colors.white.withOpacity(0.78) : const Color(0xFF77738D),
+                                fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.25)),
+                            const SizedBox(height: 5),
+                            Text(_messageText(message),
+                              style: TextStyle(
+                                color: ownMessage ? Colors.white : const Color(0xFF242137),
+                                fontSize: 15, height: 1.42, fontWeight: FontWeight.w500)),
+                            const SizedBox(height: 8),
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              if (message['pinnedAt'] != null) ...[
+                                Icon(Icons.push_pin_rounded, size: 12,
+                                  color: ownMessage ? Colors.white70 : const Color(0xFF7165D8)),
+                                const SizedBox(width: 4),
+                                Text('Pinned',
+                                  style: TextStyle(fontSize: 10,
+                                    color: ownMessage ? Colors.white70 : const Color(0xFF7165D8))),
+                                const SizedBox(width: 7),
+                              ],
+                              if (message['editedAt'] != null)
+                                Text('Edited · ',
+                                  style: TextStyle(fontSize: 10,
+                                    color: ownMessage ? Colors.white70 : const Color(0xFF8A879A))),
+                              Text(time,
+                                style: TextStyle(fontSize: 10,
+                                  color: ownMessage ? Colors.white70 : const Color(0xFF8A879A))),
+                              if (ownMessage) ...[
+                                const SizedBox(width: 6),
+                                Text(_receiptLabel(message),
+                                  style: const TextStyle(fontSize: 10, color: Colors.white70)),
+                              ],
+                            ]),
+                            if (reactionCounts.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Wrap(spacing: 5, runSpacing: 4,
+                                children: reactionCounts.entries.map((entry) => ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  backgroundColor: ownMessage
+                                      ? Colors.white.withOpacity(0.16)
+                                      : const Color(0xFFF4F2FF),
+                                  side: BorderSide.none,
+                                  label: Text('${entry.key} ${entry.value}',
+                                    style: TextStyle(fontSize: 11,
+                                      color: ownMessage ? Colors.white : const Color(0xFF5145B8))),
+                                  onPressed: () => _toggleReaction(message, entry.key),
+                                )).toList()),
+                            ],
+                          ],
+                          if (message['deletedAt'] == null)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: PopupMenuButton<String>(
+                                tooltip: 'Message actions',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 44, minHeight: 36),
+                                onSelected: (action) {
+                                  if (action == 'edit') _editMessage(message);
+                                  else if (action == 'delete') _deleteMessage(message);
+                                  else if (action.startsWith('react:')) _toggleReaction(message, action.substring(6));
+                                  else if (action == 'pin') _togglePin(message);
+                                  else if (action == 'download') _downloadAttachment(message);
+                                },
+                                itemBuilder: (context) => [
+                                  if (ownMessage && message['kind'] == 'TEXT' && message['protocolVersion'] == 0)
+                                    const PopupMenuItem(value: 'edit', child: Text('Edit message')),
+                                  if (message['kind'] == 'FILE')
+                                    const PopupMenuItem(value: 'download', child: Text('Download file')),
+                                  for (final emoji in _reactionEmojis)
+                                    PopupMenuItem(value: 'react:$emoji', child: Text('React $emoji')),
+                                  PopupMenuItem(value: 'pin',
+                                    child: Text(message['pinnedAt'] == null ? 'Pin message' : 'Unpin message')),
+                                  if (ownMessage)
+                                    const PopupMenuItem(value: 'delete', child: Text('Delete for everyone')),
+                                ],
+                                icon: Icon(Icons.more_horiz_rounded, size: 19,
+                                  color: ownMessage ? Colors.white70 : const Color(0xFF8A879A)),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
               },
             );
           },
