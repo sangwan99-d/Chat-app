@@ -41,7 +41,7 @@ class _OrbPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final shortest = math.min(size.width, size.height);
-    final radius = (shortest * 0.205).clamp(76.0, 142.0);
+    final radius = (shortest * 0.205).clamp(76.0, 142.0).toDouble();
     final center = Offset(size.width * 0.79, size.height * 0.235);
     final angle = rotation.value * math.pi * 2;
 
