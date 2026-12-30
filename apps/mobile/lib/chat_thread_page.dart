@@ -46,6 +46,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   bool _draftLoaded = false;
   bool _draftBusy = false;
   bool _sending = false;
+  Map<String, dynamic>? _replyTarget;
   bool _pickingAttachment = false;
   PlatformFile? _selectedAttachment;
   PlatformFile? _pendingAttachmentFile;
@@ -739,6 +740,59 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     );
   }
 
+  String _replyPreviewText(Map<String, dynamic> message) {
+    if (message['deletedAt'] != null) return 'Message deleted';
+    final value = _messageText(message).trim();
+    return value.isEmpty ? 'Message' : value;
+  }
+
+  void _startReply(Map<String, dynamic> message) {
+    if (message['id'] is! String || message['deletedAt'] != null) return;
+    setState(() => _replyTarget = Map<String, dynamic>.from(message));
+    FocusScope.of(context).requestFocus(FocusNode());
+  }
+
+  Widget _buildReplyPreview(Map<String, dynamic> message, {required bool ownMessage, required bool compact}) {
+    final sender = message['sender'] is Map
+        ? Map<String, dynamic>.from(message['sender'] as Map)
+        : <String, dynamic>{};
+    final senderName = sender['displayName'] as String? ??
+        sender['username'] as String? ?? 'Member';
+    final preview = _replyPreviewText(message);
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: message['id'] is String ? () => _jumpToMessage(message['id'] as String) : null,
+      child: Container(
+        width: double.infinity,
+        margin: EdgeInsets.only(bottom: compact ? 7 : 0),
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: compact ? 7 : 9),
+        decoration: BoxDecoration(
+          color: ownMessage ? Colors.white.withOpacity(0.14) : const Color(0xFFEDEAFB),
+          borderRadius: BorderRadius.circular(10),
+          border: Border(
+            left: BorderSide(
+              color: ownMessage ? Colors.white70 : const Color(0xFF7568E8),
+              width: 3,
+            ),
+          ),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(senderName, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ownMessage ? Colors.white : const Color(0xFF5B50B7),
+              fontSize: 11, fontWeight: FontWeight.w800,
+            )),
+          const SizedBox(height: 2),
+          Text(preview, maxLines: compact ? 2 : 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: ownMessage ? Colors.white70 : const Color(0xFF625E75),
+              fontSize: 12,
+            )),
+        ]),
+      ),
+    );
+  }
+
   String _messageText(Map<String, dynamic> message) {
     final metadata = _fileMetadata(message);
     if (metadata != null) {
@@ -816,6 +870,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     _stopTyping();
     if (_sending || (content.isEmpty && file == null) || content.length > 4000 ||
         (file != null && content.length > 3500)) return;
+    if (file != null && _replyTarget != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Send this reply as text, or clear the reply before attaching a file.')),
+      );
+      return;
+    }
     setState(() => _sending = true);
     try {
       Map<String, dynamic> message;
@@ -910,6 +970,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           conversationId: _conversationId,
           content: content,
           clientMessageId: retryId,
+          replyToMessageId: _replyTarget?['id'] as String?,
         );
         await _pendingMessageStore.clear(_conversationId, expectedId: retryId);
       }
@@ -917,6 +978,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       _appendMessage(message);
       _draftController.clear();
       _selectedAttachment = null;
+      _replyTarget = null;
       _uploadTransferredBytes = 0;
       await _enqueueDraftWrite('');
       if (mounted) setState(() => _draftError = null);
@@ -1538,6 +1600,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                                 color: ownMessage ? Colors.white.withOpacity(0.78) : const Color(0xFF77738D),
                                 fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.25)),
                             const SizedBox(height: 5),
+                            if (message['replyTo'] is Map)
+                              _buildReplyPreview(
+                                Map<String, dynamic>.from(message['replyTo'] as Map),
+                                ownMessage: ownMessage,
+                                compact: true,
+                              ),
                             if (message['kind'] == 'FILE')
                               _buildFileMessageCard(message, ownMessage)
                             else
@@ -1599,10 +1667,19 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                                   else if (action == 'pin') _togglePin(message);
                                   else if (action == 'download') _downloadAttachment(message);
                                   else if (action == 'copy') _copyMessage(message);
+                                  else if (action == 'reply') _startReply(message);
                                 },
                                 itemBuilder: (context) => [
                                   if (ownMessage && message['kind'] == 'TEXT' && message['protocolVersion'] == 0)
                                     const PopupMenuItem(value: 'edit', child: Text('Edit message')),
+                                  const PopupMenuItem(
+                                    value: 'reply',
+                                    child: Row(children: [
+                                      Icon(Icons.reply_rounded, size: 18),
+                                      SizedBox(width: 10),
+                                      Text('Reply'),
+                                    ]),
+                                  ),
                                   const PopupMenuItem(
                                     value: 'copy',
                                     child: Row(children: [
@@ -1645,6 +1722,26 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
             )],
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (_replyTarget != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF2F0FC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE6E2F5)),
+                ),
+                child: Row(children: [
+                  Expanded(child: _buildReplyPreview(
+                    _replyTarget!, ownMessage: false, compact: false,
+                  )),
+                  IconButton(
+                    tooltip: 'Cancel reply',
+                    onPressed: () => setState(() => _replyTarget = null),
+                    icon: const Icon(Icons.close_rounded, size: 19),
+                  ),
+                ]),
+              ),
             Row(children: [
               const Icon(Icons.chat_bubble_outline_rounded, size: 16),
               const SizedBox(width: 6),
