@@ -850,7 +850,11 @@ class _ConversationsPageState extends State<ConversationsPage> {
     var searching = false;
     var query = '';
     String? searchError;
-    final selected = await showDialog<Map<String, dynamic>>(
+    var requestVersion = 0;
+    var dialogOpen = true;
+    Map<String, dynamic>? selected;
+    try {
+      selected = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
@@ -868,20 +872,27 @@ class _ConversationsPageState extends State<ConversationsPage> {
                 ),
                 onChanged: (value) async {
                   query = value.trim();
+                  final version = ++requestVersion;
                   if (query.length < 3) {
-                    setDialogState(() { results = []; searching = false; searchError = null; });
+                    if (dialogOpen && dialogContext.mounted) {
+                      setDialogState(() { results = []; searching = false; searchError = null; });
+                    }
                     return;
                   }
                   setDialogState(() { searching = true; searchError = null; });
                   final requested = query;
                   try {
                     final found = await widget.api.searchUsers(requested);
-                    if (dialogContext.mounted && query == requested) {
+                    if (dialogOpen && dialogContext.mounted && query == requested && version == requestVersion) {
                       setDialogState(() { results = found; searching = false; });
                     }
                   } on ChatApiException catch (e) {
                     if (dialogContext.mounted && query == requested) {
                       setDialogState(() { searchError = e.message; searching = false; });
+                    }
+                  } catch (_) {
+                    if (dialogOpen && dialogContext.mounted && query == requested && version == requestVersion) {
+                      setDialogState(() { searchError = 'People could not be loaded. Please try again.'; searching = false; });
                     }
                   }
                 },
@@ -966,7 +977,11 @@ class _ConversationsPageState extends State<ConversationsPage> {
           ],
         ),
       ),
-    );
+      );
+    } finally {
+      dialogOpen = false;
+      requestVersion++;
+    }
     final name = selected?['username'] as String?;
     if (name == null || name.isEmpty || !mounted) return;
     setState(() => _creating = true);
