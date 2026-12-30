@@ -451,7 +451,7 @@ class ConversationsPage extends StatefulWidget {
   State<ConversationsPage> createState() => _ConversationsPageState();
 }
 
-class _ConversationsPageState extends State<ConversationsPage> {
+class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindingObserver {
   static const _avatarPalette = <List<Color>>[
     [Color(0xFFE9E5FF), Color(0xFFD9D2FF)],
     [Color(0xFFE0F2FE), Color(0xFFC7E8FA)],
@@ -475,6 +475,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _items = widget.api.conversations();
     _items.then(_syncRealtimeRooms).catchError((_) {});
     _startConversationRealtime();
@@ -489,6 +490,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
   @override
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _listRefreshTimer?.cancel();
     _listMessageSubscription?.cancel();
     _listReceiptSubscription?.cancel();
@@ -498,6 +500,11 @@ class _ConversationsPageState extends State<ConversationsPage> {
     _realtime?.dispose();
     _username.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _scheduleConversationRefresh();
   }
 
   void _startConversationRealtime() {
