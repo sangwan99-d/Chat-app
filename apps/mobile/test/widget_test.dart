@@ -13,6 +13,8 @@ class MemoryTokenStore implements TokenStore {
 }
 
 void main() {
+  const registerToggle = 'New to Chat?  Create an account';
+
   testWidgets('shows sign-in when no session exists', (tester) async {
     final api = ChatApi(tokenStore: MemoryTokenStore());
     await tester.pumpWidget(ChatApp(api: api));
@@ -21,7 +23,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 900));
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
-    expect(find.text('New to Chat? Create an account'), findsOneWidget);
+    expect(find.text(registerToggle), findsOneWidget);
     api.dispose();
   });
 
@@ -29,7 +31,7 @@ void main() {
     final api = ChatApi(tokenStore: MemoryTokenStore());
     await tester.pumpWidget(ChatApp(api: api));
     await tester.pump(const Duration(milliseconds: 900));
-    await tester.tap(find.text('New to Chat? Create an account'));
+    await tester.tap(find.text(registerToggle));
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Create your account'), findsOneWidget);
     expect(find.text('Display name'), findsOneWidget);
