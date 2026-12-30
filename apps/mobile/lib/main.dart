@@ -7,6 +7,7 @@ import 'chat_thread_page.dart';
 import 'device_backup_page.dart';
 import 'services/device_backup_service.dart';
 import 'services/conversation_list.dart';
+import 'widgets/cinematic_auth_backdrop.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -188,6 +189,7 @@ class _AuthPageState extends State<AuthPage> {
               ),
             ),
           ),
+          const Positioned.fill(child: CinematicAuthBackdrop()),
           Positioned(top: -95, right: -85,
             child: Container(width: 250, height: 250,
               decoration: BoxDecoration(shape: BoxShape.circle,
