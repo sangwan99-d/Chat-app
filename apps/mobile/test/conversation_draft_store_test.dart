@@ -212,6 +212,20 @@ void main() {
     expect(restored?.content, 'legacy text');
   });
 
+  test('restores and upgrades a legacy pending record when reconnecting', () async {
+    storage.values['chat.pending-message.conversation-a'] = jsonEncode({
+      'id': 'legacy-retry-123',
+      'payload': base64UrlEncode('legacy text'.codeUnits),
+    });
+    final pending = SecurePendingMessageStore(storage: storage);
+
+    final restored = await pending.readPending('conversation-a');
+
+    expect(restored?.id, 'legacy-retry-123');
+    expect(restored?.content, 'legacy text');
+    expect(jsonDecode(storage.values['chat.pending-message.conversation-a']!)['version'], 2);
+  });
+
   test('creates a new pending ID when the payload changes', () async {
     final pending = SecurePendingMessageStore(storage: storage);
     final first = await pending.getOrCreate('conversation-a', 'hello');
