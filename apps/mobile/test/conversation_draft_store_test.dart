@@ -170,6 +170,48 @@ void main() {
     expect(first, matches(RegExp(r'^[A-Za-z0-9_-]{8,64}$')));
   });
 
+  test('restores queued text and reply metadata for offline delivery', () async {
+    final pending = SecurePendingMessageStore(storage: storage);
+    final id = await pending.getOrCreate(
+      'conversation-a',
+      'offline message',
+      replyToMessageId: 'reply-message-1',
+    );
+
+    final restored = await pending.readPending('conversation-a');
+
+    expect(restored?.id, id);
+    expect(restored?.content, 'offline message');
+    expect(restored?.replyToMessageId, 'reply-message-1');
+  });
+
+  test('uses a different idempotency identity when the reply target changes', () async {
+    final pending = SecurePendingMessageStore(storage: storage);
+    final first = await pending.getOrCreate(
+      'conversation-a', 'same text', replyToMessageId: 'reply-one',
+    );
+    final second = await pending.getOrCreate(
+      'conversation-a', 'same text', replyToMessageId: 'reply-two',
+    );
+
+    expect(second, isNot(first));
+    expect((await pending.readPending('conversation-a'))?.replyToMessageId, 'reply-two');
+  });
+
+  test('migrates a legacy pending record without changing its retry ID', () async {
+    storage.values['chat.pending-message.conversation-a'] = jsonEncode({
+      'id': 'legacy-retry-123',
+      'payload': base64UrlEncode('legacy text'.codeUnits),
+    });
+    final pending = SecurePendingMessageStore(storage: storage);
+
+    final id = await pending.getOrCreate('conversation-a', 'legacy text');
+    final restored = await pending.readPending('conversation-a');
+
+    expect(id, 'legacy-retry-123');
+    expect(restored?.content, 'legacy text');
+  });
+
   test('creates a new pending ID when the payload changes', () async {
     final pending = SecurePendingMessageStore(storage: storage);
     final first = await pending.getOrCreate('conversation-a', 'hello');
