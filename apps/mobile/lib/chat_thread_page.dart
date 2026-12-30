@@ -1092,6 +1092,163 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     if (selectedMessageId != null) await _jumpToSearchResult(selectedMessageId);
   }
 
+  Future<void> _showGroupDetails() async {
+    if (widget.conversation['type'] != 'GROUP') return;
+    final memberships = (widget.conversation['memberships'] as List? ?? const [])
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .toList();
+    memberships.sort((a, b) {
+      const priority = {'OWNER': 0, 'ADMIN': 1, 'MEMBER': 2};
+      final aRole = a['role'] as String? ?? 'MEMBER';
+      final bRole = b['role'] as String? ?? 'MEMBER';
+      return (priority[aRole] ?? 3).compareTo(priority[bRole] ?? 3);
+    });
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(sheetContext).size.height * 0.78,
+        ),
+        decoration: const BoxDecoration(
+          color: Color(0xFFF8F7FC),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 12),
+              Container(width: 38, height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD9D6E7),
+                  borderRadius: BorderRadius.circular(4),
+                )),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+                child: Row(
+                  children: [
+                    Container(width: 48, height: 48,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF9B8CFF), Color(0xFF6254D9)],
+                        ),
+                      ),
+                      child: const Icon(Icons.groups_rounded,
+                        color: Colors.white, size: 25),
+                    ),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.conversation['title'] as String? ?? 'Group conversation',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w800,
+                              color: Color(0xFF242137),
+                            ),
+                          ),
+                          Text('${memberships.length} members',
+                            style: const TextStyle(
+                              color: Color(0xFF817D95), fontSize: 12,
+                            )),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                child: Row(children: [
+                  const Expanded(child: Text('People in this group',
+                    style: TextStyle(fontWeight: FontWeight.w800,
+                      color: Color(0xFF38344F)))),
+                  Text('${_onlineUserIds.length} online',
+                    style: const TextStyle(color: Color(0xFF368A69),
+                      fontSize: 12, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+                  itemCount: memberships.length,
+                  separatorBuilder: (_, __) => const Divider(
+                    height: 1, indent: 58, color: Color(0xFFEAE8F1)),
+                  itemBuilder: (context, index) {
+                    final membership = memberships[index];
+                    final user = membership['user'] is Map
+                        ? Map<String, dynamic>.from(membership['user'] as Map)
+                        : <String, dynamic>{};
+                    final username = user['username'] as String? ?? '';
+                    final displayName = user['displayName'] as String? ?? username;
+                    final userId = user['id'] as String?;
+                    final online = userId != null && _onlineUserIds.contains(userId);
+                    final role = membership['role'] as String? ?? 'MEMBER';
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      leading: Stack(
+                        children: [
+                          CircleAvatar(
+                            radius: 21,
+                            backgroundColor: const Color(0xFFE8E4FF),
+                            child: Text(
+                              displayName.isEmpty ? '?' : displayName.substring(0, 1).toUpperCase(),
+                              style: const TextStyle(color: Color(0xFF5549B8),
+                                fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          Positioned(
+                            right: 0, bottom: 0,
+                            child: Container(
+                              width: 11, height: 11,
+                              decoration: BoxDecoration(
+                                color: online ? const Color(0xFF35A875) : const Color(0xFFB8B5C5),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: const Color(0xFFF8F7FC), width: 2),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      title: Text(displayName.isEmpty ? 'Chat member' : displayName,
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('@$username · ${online ? 'Online' : 'Offline'}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: role == 'MEMBER'
+                          ? null
+                          : Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFECE9FF),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(role == 'OWNER' ? 'Owner' : 'Admin',
+                                style: const TextStyle(
+                                  color: Color(0xFF5D50C5), fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                )),
+                            ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = widget.conversation['title'] as String? ?? 'Conversation';
@@ -1109,6 +1266,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
                 (_connected ? Colors.green : theme.colorScheme.onSurfaceVariant))),
         ]),
         actions: [
+        if (widget.conversation['type'] == 'GROUP')
+          IconButton(
+            tooltip: 'Group details',
+            icon: const Icon(Icons.info_outline_rounded),
+            onPressed: _showGroupDetails,
+          ),
         IconButton(tooltip: 'Search messages', icon: const Icon(Icons.search_rounded),
           onPressed: _searchConversationMessages),
         if (_directPeerUsername != null && _blockStateLoaded)
