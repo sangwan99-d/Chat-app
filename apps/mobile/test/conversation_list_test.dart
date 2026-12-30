@@ -48,6 +48,18 @@ void main() {
       expect(preview, isNot(contains('private')));
     });
 
+    test('uses friendly relative dates for recent messages', () {
+      final now = DateTime(2026, 12, 30, 18, 0);
+      String previewAt(String createdAt) => ConversationList.preview({
+        'messages': [{'kind': 'TEXT', 'content': 'Hello', 'createdAt': createdAt}],
+      }, now: now);
+
+      expect(previewAt('2026-12-30T09:05:00'), 'Hello · 09:05');
+      expect(previewAt('2026-12-29T21:15:00'), 'Hello · Yesterday');
+      expect(previewAt('2026-12-28T08:00:00'), 'Hello · Mon');
+      expect(previewAt('2026-12-20T08:00:00'), 'Hello · 20 Dec');
+    });
+
     test('handles empty conversations and unknown timestamps', () {
       expect(ConversationList.preview({'messages': []}), 'No messages yet');
       expect(ConversationList.preview({'messages': [{'kind': 'TEXT'}]}), 'Message');
