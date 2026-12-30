@@ -1471,10 +1471,10 @@ class _ConversationsPageState extends State<ConversationsPage> {
           ? (item['memberships'] as List).whereType<Map<String, dynamic>>().toList()
           : <Map<String, dynamic>>[];
       final candidates = entries
+          .where((entry) => (entry['role'] as String? ?? 'MEMBER') != 'OWNER')
           .map((entry) => entry['user'])
           .whereType<Map<String, dynamic>>()
           .where((user) => user['username'] is String)
-          .where((user) => (user['role'] as String? ?? 'MEMBER') != 'OWNER')
           .toList();
       if (candidates.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
