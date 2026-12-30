@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 abstract interface class SecureKeyValueStore {
@@ -70,17 +71,26 @@ class SecureConversationDraftStore implements ConversationDraftStore {
 }
 
 
-/// Persists a retry identity before a text message is sent. Reuses the ID only
-/// while the exact normalized payload is unchanged, preventing accidental
-/// deduplication of a later edit to the draft.
+/// A securely persisted text message awaiting server acknowledgement.
+class PendingTextMessageRecord {
+  const PendingTextMessageRecord({
+    required this.id,
+    required this.content,
+    this.replyToMessageId,
+  });
+  final String id;
+  final String content;
+  final String? replyToMessageId;
+}
+
+/// Persists retry identity and payload in platform secure storage before send.
+/// The payload is retained only until the server acknowledges the idempotent send.
 class SecurePendingMessageStore {
   SecurePendingMessageStore({SecureKeyValueStore? storage})
       : _storage = storage ??
             _PlatformSecureKeyValueStore(const FlutterSecureStorage());
 
   final SecureKeyValueStore _storage;
-  // Multiple thread widgets can share a conversation store. Serialize read /
-  // create / clear so simultaneous sends cannot mint competing retry IDs.
   static final Map<String, Future<void>> _operations = {};
 
   Future<T> _serialized<T>(String key, Future<T> Function() operation) async {
@@ -105,24 +115,49 @@ class SecurePendingMessageStore {
     return 'chat.pending-message.$conversationId';
   }
 
-  Future<String> getOrCreate(String conversationId, String payload) async {
+  String _fingerprint(String content, String? replyToMessageId) =>
+      sha256.convert(utf8.encode(jsonEncode({
+        'content': content,
+        'replyToMessageId': replyToMessageId,
+      }))).toString();
+
+  Future<String> getOrCreate(
+    String conversationId,
+    String payload, {
+    String? replyToMessageId,
+  }) async {
     if (payload.isEmpty || payload.length > 4000) {
       throw ArgumentError.value(payload.length, 'payload');
     }
     final key = _key(conversationId);
     return _serialized(key, () async {
-      final fingerprint = base64UrlEncode(utf8.encode(payload));
+      final fingerprint = _fingerprint(payload, replyToMessageId);
       final existing = await _storage.read(key: key);
       if (existing != null) {
         try {
           final record = jsonDecode(existing) as Map<String, dynamic>;
           final id = record['id'];
-          if (record['payload'] == fingerprint && id is String &&
+          var samePayload = record['version'] == 2 &&
+              record['fingerprint'] == fingerprint;
+          // Migrate the old record format safely. Its payload was base64url
+          // encoded text, not a cryptographic digest.
+          if (record['version'] == null && record['payload'] is String) {
+            final legacy = utf8.decode(base64Url.decode(record['payload'] as String));
+            samePayload = legacy == payload && replyToMessageId == null;
+          }
+          if (samePayload && id is String &&
               RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(id)) {
+            await _storage.write(key: key, value: jsonEncode({
+              'version': 2,
+              'id': id,
+              'fingerprint': fingerprint,
+              'content': base64UrlEncode(utf8.encode(payload)),
+              'replyToMessageId': replyToMessageId,
+            }));
             return id;
           }
         } catch (_) {
-          // Replace corrupt local retry metadata with a fresh safe identifier.
+          // Replace corrupt or incompatible retry metadata with a new identity.
         }
       }
       final random = Random.secure();
@@ -130,10 +165,46 @@ class SecurePendingMessageStore {
         List<int>.generate(24, (_) => random.nextInt(256)),
       ).replaceAll('=', '');
       await _storage.write(key: key, value: jsonEncode({
+        'version': 2,
         'id': id,
-        'payload': fingerprint,
+        'fingerprint': fingerprint,
+        'content': base64UrlEncode(utf8.encode(payload)),
+        'replyToMessageId': replyToMessageId,
       }));
       return id;
+    });
+  }
+
+  Future<PendingTextMessageRecord?> readPending(String conversationId) {
+    final key = _key(conversationId);
+    return _serialized(key, () async {
+      final raw = await _storage.read(key: key);
+      if (raw == null) return null;
+      try {
+        final record = jsonDecode(raw) as Map<String, dynamic>;
+        if (record['version'] != 2) return null;
+        final id = record['id'];
+        final encoded = record['content'];
+        final replyTo = record['replyToMessageId'];
+        final fingerprint = record['fingerprint'];
+        if (id is! String ||
+            !RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(id) ||
+            encoded is! String ||
+            (replyTo != null && replyTo is! String) ||
+            fingerprint is! String) return null;
+        final content = utf8.decode(base64Url.decode(encoded));
+        if (content.isEmpty || content.length > 4000 ||
+            _fingerprint(content, replyTo as String?) != fingerprint) return null;
+        return PendingTextMessageRecord(
+          id: id,
+          content: content,
+          replyToMessageId: replyTo as String?,
+        );
+      } catch (_) {
+        // Invalid records are not safe to retry.
+        await _storage.delete(key: key);
+        return null;
+      }
     });
   }
 
@@ -154,7 +225,6 @@ class SecurePendingMessageStore {
     });
   }
 }
-
 
 class PendingAttachmentRecord {
   const PendingAttachmentRecord({required this.clientMessageId, required this.fileName,
