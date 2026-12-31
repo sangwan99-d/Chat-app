@@ -237,7 +237,7 @@ class SecurePendingMessageStore {
         return PendingTextMessageRecord(
           id: id,
           content: content,
-          replyToMessageId: replyTo as String?,
+          replyToMessageId: replyTo,
         );
       } catch (_) {
         await _storage.delete(key: key);
