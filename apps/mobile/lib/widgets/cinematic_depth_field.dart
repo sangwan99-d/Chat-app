@@ -26,6 +26,16 @@ class _CinematicDepthFieldState extends State<CinematicDepthField>
   )..repeat();
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _motion.stop();
+    } else if (!_motion.isAnimating) {
+      _motion.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     _motion.dispose();
     super.dispose();
