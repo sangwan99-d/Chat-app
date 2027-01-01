@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-enum SharedMediaKind { image, video, audio, file }
+enum SharedMediaKind { all, image, video, audio, file }
 
 class SharedMediaItem {
   const SharedMediaItem({

@@ -28,21 +28,21 @@ class _SharedMediaSheet extends StatefulWidget {
 }
 
 class _SharedMediaSheetState extends State<_SharedMediaSheet> {
-  SharedMediaKind _selected = SharedMediaKind.image;
+  SharedMediaKind _selected = SharedMediaKind.all;
 
   @override
   Widget build(BuildContext context) {
     final filtered = widget.items.where((item) =>
-      _selected == SharedMediaKind.file
-        ? item.kind == SharedMediaKind.file
-        : item.kind == _selected).toList();
+      _selected == SharedMediaKind.all || item.kind == _selected).toList();
     final label = switch (_selected) {
+      SharedMediaKind.all => 'shared items',
       SharedMediaKind.image => 'Images',
       SharedMediaKind.video => 'Videos',
       SharedMediaKind.audio => 'Audio',
       SharedMediaKind.file => 'Files',
     };
     final icon = switch (_selected) {
+      SharedMediaKind.all => Icons.folder_shared_outlined,
       SharedMediaKind.image => Icons.image_outlined,
       SharedMediaKind.video => Icons.movie_outlined,
       SharedMediaKind.audio => Icons.audio_file_outlined,
@@ -74,6 +74,7 @@ class _SharedMediaSheetState extends State<_SharedMediaSheet> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Row(children: [
               for (final entry in [
+                (SharedMediaKind.all, 'All', Icons.folder_shared_outlined),
                 (SharedMediaKind.image, 'Images', Icons.image_outlined),
                 (SharedMediaKind.video, 'Videos', Icons.movie_outlined),
                 (SharedMediaKind.audio, 'Audio', Icons.audio_file_outlined),
@@ -1639,17 +1640,11 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) {
-          var selectedKind = SharedMediaKind.values.first;
-          // The selection is held by the sheet state below.
-          return _SharedMediaSheet(
-            items: items,
-            onDownload: (item) {
-              Navigator.of(sheetContext).pop();
-              _downloadAttachment(item.message);
-            },
-          );
+      builder: (sheetContext) => _SharedMediaSheet(
+        items: items,
+        onDownload: (item) {
+          Navigator.of(sheetContext).pop();
+          _downloadAttachment(item.message);
         },
       ),
     );
