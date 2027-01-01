@@ -697,7 +697,7 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                     colors: [Color(0xFF292454), Color(0xFF7668DC)]),
                 ),
                 child: Row(children: [
-                  const CinematicOrbBadge(size: 48, compact: true),
+                  CinematicAvatar(label: displayName, size: 52, paletteIndex: 0),
                   const SizedBox(width: 13),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
