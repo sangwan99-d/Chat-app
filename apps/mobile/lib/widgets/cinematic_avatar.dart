@@ -23,8 +23,7 @@ class CinematicAvatar extends StatefulWidget {
   State<CinematicAvatar> createState() => _CinematicAvatarState();
 }
 
-class _CinematicAvatarState extends State<CinematicAvatar>
-    with SingleTickerProviderStateMixin {
+class _CinematicAvatarState extends State<CinematicAvatar> {
   static const _palettes = <List<Color>>[
     [Color(0xFFE9E5FF), Color(0xFFB8ACFF), Color(0xFF6656D9)],
     [Color(0xFFE0F2FE), Color(0xFF9DD9F4), Color(0xFF397EB5)],
@@ -32,27 +31,7 @@ class _CinematicAvatarState extends State<CinematicAvatar>
     [Color(0xFFE3F4EC), Color(0xFF9AD8B8), Color(0xFF368B68)],
   ];
 
-  late final AnimationController _motion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 5200),
-  )..repeat();
   Offset _dragTilt = Offset.zero;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
-      _motion.stop();
-    } else if (!_motion.isAnimating) {
-      _motion.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _motion.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -76,19 +55,17 @@ class _CinematicAvatarState extends State<CinematicAvatar>
       child: SizedBox(
         width: diameter + 5,
         height: diameter + 5,
-        child: AnimatedBuilder(
-          animation: _motion,
-          builder: (context, child) {
-            final phase = _motion.value * math.pi * 2;
-            final float = math.sin(phase) * 0.035;
-            return Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.002)
-                ..rotateX(_dragTilt.dy + math.sin(phase * 0.5) * 0.025)
-                ..rotateY(_dragTilt.dx + math.cos(phase * 0.5) * 0.035)
-                ..translate(0.0, float * diameter),
-              child: Stack(
+        child: Builder(builder: (context) {
+          final seed = widget.label.codeUnits.fold<int>(0, (sum, unit) => sum + unit);
+          final phase = (seed % 360) * math.pi / 180;
+          final reduceMotion = MediaQuery.of(context).disableAnimations;
+          return Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.002)
+              ..rotateX(_dragTilt.dy + (reduceMotion ? 0.0 : math.sin(phase * 0.5) * 0.025))
+              ..rotateY(_dragTilt.dx + (reduceMotion ? 0.0 : math.cos(phase * 0.5) * 0.035)),
+            child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,
                 children: [
@@ -168,9 +145,8 @@ class _CinematicAvatarState extends State<CinematicAvatar>
                     ),
                 ],
               ),
-            );
-          },
-        ),
+          );
+        }),
       ),
     );
   }

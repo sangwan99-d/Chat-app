@@ -14,6 +14,7 @@ import 'widgets/cinematic_auth_backdrop.dart';
 import 'widgets/cinematic_orb_badge.dart';
 import 'widgets/cinematic_depth_field.dart';
 import 'widgets/cinematic_avatar.dart';
+import 'widgets/cinematic_parallax.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1938,7 +1939,8 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                   child: child,
                 ),
               ),
-              child: Container(
+              child: CinematicParallax(
+                child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(22, 22, 22, 21),
                 decoration: BoxDecoration(
@@ -1993,6 +1995,7 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                     ]),
                   ]),
                 ]),
+                ),
               ),
             ),
             const SizedBox(height: 22),

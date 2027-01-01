@@ -21,6 +21,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('S'), findsOneWidget);
     expect(find.byIcon(Icons.groups_rounded), findsOneWidget);
+    expect(find.byType(AnimatedBuilder), findsNothing);
   });
 
   testWidgets('cinematic avatar accepts a tactile drag gesture', (tester) async {
