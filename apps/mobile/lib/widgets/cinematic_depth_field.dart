@@ -36,7 +36,7 @@ class _CinematicDepthFieldState extends State<CinematicDepthField>
         painter: _DepthFieldPainter(
           animation: _motion,
           tint: widget.tint,
-          opacity: widget.opacity.clamp(0.0, 1.0),
+          opacity: widget.opacity.clamp(0.0, 1.0).toDouble(),
         ),
         size: Size.infinite,
       );
@@ -58,7 +58,7 @@ class _DepthFieldPainter extends CustomPainter {
     if (size.isEmpty || opacity <= 0) return;
     final phase = animation.value * math.pi * 2;
     final center = Offset(size.width * 0.84, size.height * 0.18);
-    final radius = math.min(size.width, size.height).clamp(100.0, 380.0);
+    final radius = math.min(size.width, size.height).clamp(100.0, 380.0).toDouble();
 
     final glow = Paint()
       ..shader = RadialGradient(
@@ -107,7 +107,7 @@ class _DepthFieldPainter extends CustomPainter {
       final rect = Rect.fromCenter(
         center: globeCenter + Offset(0, y),
         width: bandWidth * 2,
-        height: math.max(5.0, globeRadius * 0.18),
+        height: math.max(5.0, globeRadius * 0.18).toDouble(),
       );
       canvas.drawOval(rect, band == 0 ? bright : line);
     }
