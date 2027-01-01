@@ -226,7 +226,7 @@ void main() {
 
     expect(restored?.id, 'legacy-retry-123');
     expect(restored?.content, 'legacy text');
-    expect(jsonDecode(storage.values['chat.pending-message.conversation-a']!)['version'], 2);
+    expect(jsonDecode(storage.values['chat.pending-message.conversation-a']!)['version'], 3);
   });
 
   test('does not overwrite an unresolved pending message with edited text', () async {
@@ -279,6 +279,73 @@ void main() {
 
     expect(storage.values['chat.pending-message.conversation-a'],
       isNot(contains('private message text')));
+  });
+
+  test('queues multiple offline messages in insertion order with distinct identities', () async {
+    final pending = SecurePendingMessageStore(storage: storage);
+    final first = await pending.enqueue('conversation-a', 'first message');
+    final second = await pending.enqueue(
+      'conversation-a', 'second message', replyToMessageId: 'reply-2',
+    );
+
+    final queue = await pending.readPendingMessages('conversation-a');
+    expect(queue.map((record) => record.id), [first, second]);
+    expect(queue.map((record) => record.content), ['first message', 'second message']);
+    expect(queue.last.replyToMessageId, 'reply-2');
+    expect(first, isNot(second));
+  });
+
+  test('acknowledging the queue head preserves later messages', () async {
+    final pending = SecurePendingMessageStore(storage: storage);
+    final first = await pending.enqueue('conversation-a', 'first');
+    final second = await pending.enqueue('conversation-a', 'second');
+    await pending.clear('conversation-a', expectedId: first);
+
+    final queue = await pending.readPendingMessages('conversation-a');
+    expect(queue, hasLength(1));
+    expect(queue.single.id, second);
+    expect(queue.single.content, 'second');
+  });
+
+  test('queue survives a failed head and refuses to exceed its safe bound', () async {
+    final pending = SecurePendingMessageStore(storage: storage);
+    final first = await pending.enqueue('conversation-a', 'head');
+    final second = await pending.enqueue('conversation-a', 'tail');
+    expect((await pending.readPendingMessages('conversation-a')).map((r) => r.id),
+        [first, second]);
+    for (var i = 2; i < SecurePendingMessageStore.maximumQueuedMessages; i++) {
+      await pending.enqueue('conversation-a', 'message $i');
+    }
+    await expectLater(
+      pending.enqueue('conversation-a', 'overflow'),
+      throwsStateError,
+    );
+    expect(await pending.readPendingMessages('conversation-a'),
+        hasLength(SecurePendingMessageStore.maximumQueuedMessages));
+  });
+
+  test('migrates a version 2 pending message into the ordered queue', () async {
+    final content = 'version two pending';
+    final replyTo = 'reply-legacy';
+    final fingerprint = sha256.convert(utf8.encode(jsonEncode({
+      'content': content,
+      'replyToMessageId': replyTo,
+    }))).toString();
+    storage.values['chat.pending-message.conversation-a'] = jsonEncode({
+      'version': 2,
+      'id': 'legacy-v2-id-123',
+      'fingerprint': fingerprint,
+      'content': base64UrlEncode(utf8.encode(content)),
+      'replyToMessageId': replyTo,
+    });
+    final pending = SecurePendingMessageStore(storage: storage);
+
+    final queue = await pending.readPendingMessages('conversation-a');
+
+    expect(queue.single.id, 'legacy-v2-id-123');
+    expect(queue.single.content, content);
+    expect(queue.single.replyToMessageId, replyTo);
+    expect(jsonDecode(storage.values['chat.pending-message.conversation-a']!)['version'], 3);
   });
 
   test('clearing pending identity starts a new send identity', () async {
