@@ -2070,7 +2070,18 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                                 recipientIds: recipientIds, isGroup: isGroup)
                             : null;
                         final preview = ConversationList.preview(conversation, now: DateTime.now());
-                        return AnimatedContainer(
+                        return TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: 1),
+                          duration: Duration(milliseconds: 360 + (i.clamp(0, 8) * 35).toInt()),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, progress, child) => Opacity(
+                            opacity: progress,
+                            child: Transform.translate(
+                              offset: Offset(0, 12 * (1 - progress)),
+                              child: child,
+                            ),
+                          ),
+                          child: AnimatedContainer(
                           duration: const Duration(milliseconds: 260),
                           curve: Curves.easeOutCubic,
                           margin: const EdgeInsets.only(bottom: 10),
@@ -2130,9 +2141,27 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                             ]),
                           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                             if (unreadCount > 0)
-                              Padding(padding: const EdgeInsets.only(right: 4),
-                                child: Badge(label: Text(unreadCount > 99 ? '99+' : '$unreadCount'),
-                                  child: const Icon(Icons.mark_chat_unread_outlined))),
+                              Padding(
+                                padding: const EdgeInsets.only(right: 5),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primary.withOpacity(0.10),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: theme.colorScheme.primary.withOpacity(0.16)),
+                                  ),
+                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    Icon(Icons.mark_chat_unread_rounded,
+                                      size: 13, color: theme.colorScheme.primary),
+                                    const SizedBox(width: 5),
+                                    Text(unreadCount > 99 ? '99+' : '$unreadCount',
+                                      style: TextStyle(
+                                        color: theme.colorScheme.primary,
+                                        fontSize: 11, fontWeight: FontWeight.w800)),
+                                  ]),
+                                ),
+                              ),
                             IconButton(tooltip: 'Conversation settings', icon: const Icon(Icons.more_horiz_rounded), onPressed: () => _manageConversationPreferences(conversation)),
                             if (conversation['type'] == 'GROUP')
                               IconButton(tooltip: 'Manage group', icon: const Icon(Icons.more_vert),
@@ -2145,7 +2174,7 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                                 conversation: {...conversation, 'title': title}),
                             ));
                             if (mounted) await _refresh();
-                          }));
+                          })));
                       }))),
                 ]);
               })),
