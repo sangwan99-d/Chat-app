@@ -39,6 +39,16 @@ class _CinematicAvatarState extends State<CinematicAvatar>
   Offset _dragTilt = Offset.zero;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _motion.stop();
+    } else if (!_motion.isAnimating) {
+      _motion.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     _motion.dispose();
     super.dispose();
