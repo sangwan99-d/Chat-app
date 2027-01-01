@@ -82,6 +82,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
   final Set<String> _onlineUserIds = {};
   bool _loadingMore = false;
   bool _hasMoreHistory = true;
+  bool _showJumpToLatest = false;
+  static const double _latestEdgeThreshold = 140;
   String? _error;
   String? _currentUserId;
   String get _conversationId => widget.conversation['id'] as String;
@@ -91,6 +93,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _messageScrollController.addListener(_handleMessageScroll);
     _history = _loadHistory();
     _loadDraft();
     _startRealtime();
@@ -615,10 +618,42 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     }
   }
 
+  bool get _isNearLatest {
+    if (!_messageScrollController.hasClients) return true;
+    final position = _messageScrollController.position;
+    return position.maxScrollExtent - position.pixels <= _latestEdgeThreshold;
+  }
+
+  void _handleMessageScroll() {
+    if (!_messageScrollController.hasClients || !mounted) return;
+    final show = !_isNearLatest;
+    if (show != _showJumpToLatest) {
+      setState(() => _showJumpToLatest = show);
+    }
+  }
+
+  void _scrollToLatest({bool animated = true}) {
+    if (!_messageScrollController.hasClients) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_messageScrollController.hasClients) return;
+      final target = _messageScrollController.position.maxScrollExtent;
+      if (animated) {
+        _messageScrollController.animateTo(target,
+          duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+      } else {
+        _messageScrollController.jumpTo(target);
+      }
+      if (mounted) setState(() => _showJumpToLatest = false);
+    });
+  }
+
   void _appendMessage(Map<String, dynamic> message) {
     if (message['conversationId'] != _conversationId) return;
     if (_messages.any((item) => item['id'] == message['id'])) return;
+    final shouldFollow = _isNearLatest;
     if (mounted) setState(() => _messages.add(message));
+    if (shouldFollow) _scrollToLatest();
+    else if (mounted) setState(() => _showJumpToLatest = true);
     _persistMessageCache();
     unawaited(_markIncomingRead([message]));
   }
@@ -1114,14 +1149,26 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     if (_loadingMore || _messages.isEmpty) return;
     final cursor = _messages.first['id'] as String?;
     if (cursor == null) return;
+    final previousExtent = _messageScrollController.hasClients
+        ? _messageScrollController.position.maxScrollExtent : 0.0;
+    final previousOffset = _messageScrollController.hasClients
+        ? _messageScrollController.offset : 0.0;
     setState(() => _loadingMore = true);
     try {
       final page = await widget.api.messagesPage(_conversationId, before: cursor);
-      if (mounted) setState(() {
-        final known = _messages.map((m) => m['id']).toSet();
-        _messages.insertAll(0, page.messages.reversed.where((m) => !known.contains(m['id'])));
-        _hasMoreHistory = page.hasMore;
-      });
+      if (mounted) {
+        setState(() {
+          final known = _messages.map((m) => m['id']).toSet();
+          _messages.insertAll(0, page.messages.reversed.where((m) => !known.contains(m['id'])));
+          _hasMoreHistory = page.hasMore;
+        });
+        await WidgetsBinding.instance.endOfFrame;
+        if (_messageScrollController.hasClients) {
+          final addedExtent = _messageScrollController.position.maxScrollExtent - previousExtent;
+          _messageScrollController.jumpTo((previousOffset + addedExtent)
+              .clamp(0.0, _messageScrollController.position.maxScrollExtent).toDouble());
+        }
+      }
       _persistMessageCache();
       await _markIncomingRead(page.messages);
     } catch (error) {
@@ -1143,6 +1190,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _messageScrollController.removeListener(_handleMessageScroll);
     _messageScrollController.dispose();
     _selectedAttachment?.bytes?.fillRange(0, _selectedAttachment!.bytes!.length, 0);
     _messageSubscription?.cancel();
@@ -1814,7 +1862,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                 ),
               );
             }
-            return ListView.builder(
+            return Stack(
+              children: [
+                ListView.builder(
               controller: _messageScrollController,
               padding: const EdgeInsets.all(16),
               itemCount: _messages.length + (_hasMoreHistory ? 1 : 0),
@@ -1828,9 +1878,16 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                 final ownMessage = message['senderId'] == _currentUserId;
                 final created = DateTime.tryParse(message['createdAt']?.toString() ?? '');
                 final local = created?.toLocal();
-                final previousCreated = messageIndex > 0
-                    ? DateTime.tryParse(_messages[messageIndex - 1]['createdAt']?.toString() ?? '')?.toLocal()
-                    : null;
+                final previousMessage = messageIndex > 0 ? _messages[messageIndex - 1] : null;
+                final nextMessage = messageIndex + 1 < _messages.length ? _messages[messageIndex + 1] : null;
+                final previousCreated = previousMessage == null
+                    ? null : DateTime.tryParse(previousMessage['createdAt']?.toString() ?? '')?.toLocal();
+                final sameSenderAsPrevious = previousMessage != null &&
+                    previousMessage['senderId'] == message['senderId'] &&
+                    previousMessage['deletedAt'] == null && message['deletedAt'] == null;
+                final sameSenderAsNext = nextMessage != null &&
+                    nextMessage['senderId'] == message['senderId'] &&
+                    nextMessage['deletedAt'] == null && message['deletedAt'] == null;
                 final showDateSeparator = local != null &&
                     (previousCreated == null ||
                      previousCreated.year != local.year ||
@@ -1872,7 +1929,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOut,
-                      margin: const EdgeInsets.only(bottom: 12),
+                      margin: EdgeInsets.only(bottom: sameSenderAsNext ? 4 : 12),
                       padding: const EdgeInsets.fromLTRB(15, 12, 10, 10),
                       decoration: BoxDecoration(
                         gradient: ownMessage
@@ -1886,8 +1943,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                         borderRadius: BorderRadius.only(
                           topLeft: const Radius.circular(21),
                           topRight: const Radius.circular(21),
-                          bottomLeft: Radius.circular(ownMessage ? 21 : 6),
-                          bottomRight: Radius.circular(ownMessage ? 6 : 21),
+                          bottomLeft: Radius.circular(
+                            ownMessage ? (sameSenderAsPrevious ? 9 : 21) : (sameSenderAsNext ? 9 : 6)),
+                          bottomRight: Radius.circular(
+                            ownMessage ? (sameSenderAsNext ? 9 : 6) : (sameSenderAsPrevious ? 9 : 21)),
                         ),
                         border: ownMessage ? null : Border.all(color: const Color(0xFFECEAF5)),
                         boxShadow: [
@@ -2050,6 +2109,31 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                   ],
                 );
               },
+            ),
+                if (_showJumpToLatest)
+                  Positioned(
+                    right: 22,
+                    bottom: 18,
+                    child: Material(
+                      color: const Color(0xFF6557DC),
+                      elevation: 7,
+                      borderRadius: BorderRadius.circular(24),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: () => _scrollToLatest(),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.south_rounded, size: 17, color: Colors.white),
+                            SizedBox(width: 7),
+                            Text('Latest messages', style: TextStyle(
+                              color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             );
           },
         )),
