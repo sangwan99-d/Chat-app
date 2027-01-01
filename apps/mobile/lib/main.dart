@@ -19,6 +19,40 @@ Future<void> main() async {
   runApp(const ChatApp());
 }
 
+class _CinematicPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _CinematicPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final progress = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+    return AnimatedBuilder(
+      animation: progress,
+      child: child,
+      builder: (context, page) {
+        final value = progress.value;
+        final transform = Matrix4.identity()
+          ..setEntry(3, 2, 0.0012)
+          ..rotateY((1 - value) * 0.045)
+          ..translate(0.0, 14 * (1 - value));
+        return Opacity(
+          opacity: value.clamp(0.0, 1.0),
+          child: Transform(
+            alignment: Alignment.center,
+            transform: transform,
+            child: page,
+          ),
+        );
+      },
+    );
+  }
+}
+
 class ChatApp extends StatelessWidget {
   const ChatApp({super.key, this.api});
   final ChatApi? api;
@@ -50,6 +84,14 @@ class ChatApp extends StatelessWidget {
         )),
       darkTheme: ThemeData(useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark)),
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: _CinematicPageTransitionsBuilder(),
+        TargetPlatform.iOS: _CinematicPageTransitionsBuilder(),
+        TargetPlatform.linux: _CinematicPageTransitionsBuilder(),
+        TargetPlatform.macOS: _CinematicPageTransitionsBuilder(),
+        TargetPlatform.windows: _CinematicPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: _CinematicPageTransitionsBuilder(),
+      }),
       themeMode: ThemeMode.system,
       home: SessionGate(api: api ?? ChatApi()),
     );
