@@ -63,7 +63,16 @@ class ChatApp extends StatelessWidget {
     return MaterialApp(
       title: 'Chat',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(useMaterial3: true,
+      theme: ThemeData(
+        pageTransitionsTheme: const PageTransitionsTheme(builders: {
+          TargetPlatform.android: _CinematicPageTransitionsBuilder(),
+          TargetPlatform.iOS: _CinematicPageTransitionsBuilder(),
+          TargetPlatform.linux: _CinematicPageTransitionsBuilder(),
+          TargetPlatform.macOS: _CinematicPageTransitionsBuilder(),
+          TargetPlatform.windows: _CinematicPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: _CinematicPageTransitionsBuilder(),
+        }),
+        useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: seed),
         scaffoldBackgroundColor: const Color(0xFFF5F4FA),
         appBarTheme: const AppBarTheme(
@@ -84,14 +93,6 @@ class ChatApp extends StatelessWidget {
         )),
       darkTheme: ThemeData(useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark)),
-      pageTransitionsTheme: const PageTransitionsTheme(builders: {
-        TargetPlatform.android: _CinematicPageTransitionsBuilder(),
-        TargetPlatform.iOS: _CinematicPageTransitionsBuilder(),
-        TargetPlatform.linux: _CinematicPageTransitionsBuilder(),
-        TargetPlatform.macOS: _CinematicPageTransitionsBuilder(),
-        TargetPlatform.windows: _CinematicPageTransitionsBuilder(),
-        TargetPlatform.fuchsia: _CinematicPageTransitionsBuilder(),
-      }),
       themeMode: ThemeMode.system,
       home: SessionGate(api: api ?? ChatApi()),
     );
