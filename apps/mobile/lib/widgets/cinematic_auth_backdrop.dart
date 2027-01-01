@@ -20,6 +20,16 @@ class _CinematicAuthBackdropState extends State<CinematicAuthBackdrop>
   )..repeat();
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _rotation.stop();
+    } else if (!_rotation.isAnimating) {
+      _rotation.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     _rotation.dispose();
     super.dispose();
