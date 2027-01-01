@@ -13,6 +13,7 @@ import 'services/realtime_client.dart';
 import 'widgets/cinematic_auth_backdrop.dart';
 import 'widgets/cinematic_orb_badge.dart';
 import 'widgets/cinematic_depth_field.dart';
+import 'widgets/cinematic_avatar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -2109,24 +2110,12 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                             )],
                           ),
                           child: ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          leading: Stack(clipBehavior: Clip.none, children: [
-                            Container(width: 52, height: 52, decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(18),
-                              gradient: LinearGradient(colors: _avatarPalette[avatarIndex])),
-                              child: Center(child: Text(
-                                title.trim().isEmpty ? '?' : title.trim().characters.first.toUpperCase(),
-                                style: const TextStyle(color: Color(0xFF5143B5),
-                                  fontSize: 19, fontWeight: FontWeight.w800))),
-                            ),
-                            if (isGroup)
-                              Positioned(right: -4, bottom: -4,
-                                child: Container(width: 22, height: 22,
-                                  decoration: BoxDecoration(color: const Color(0xFF5143B5),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: Colors.white, width: 2)),
-                                  child: const Icon(Icons.groups_rounded,
-                                    size: 12, color: Colors.white))),
-                          ]),
+                          leading: CinematicAvatar(
+                            label: title,
+                            size: 52,
+                            paletteIndex: avatarIndex,
+                            isGroup: isGroup,
+                          ),
                           title: Row(children: [
                             if ((conversation['myPreferences'] as Map<String, dynamic>?)?['pinnedAt'] != null)
                               Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.push_pin, size: 15, color: theme.colorScheme.primary)),
