@@ -1182,6 +1182,52 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     }
   }
 
+  String _dateSeparatorLabel(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final messageDay = DateTime(date.year, date.month, date.day);
+    final difference = today.difference(messageDay).inDays;
+    if (difference == 0) return 'Today';
+    if (difference == 1) return 'Yesterday';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+  }
+
+  Widget _buildDateSeparator(String label, ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 14),
+      child: Center(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.88),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFEAE7F4)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0A241B65),
+                blurRadius: 10,
+                offset: Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+            child: Text(label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: const Color(0xFF77738D),
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              )),
+          ),
+        ),
+      ),
+    );
+  }
+
+
   String? get _directPeerUsername {
     if (widget.conversation['type'] != 'DIRECT') return null;
     final memberships = (widget.conversation['memberships'] as List? ?? const [])
@@ -1672,7 +1718,32 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                   child: const Text('Retry')),
               ]));
             }
-            if (_messages.isEmpty) return const Center(child: Text('No messages yet.'));
+            if (_messages.isEmpty) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CinematicOrbBadge(size: 76),
+                      const SizedBox(height: 22),
+                      Text('Start the conversation',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF292542),
+                        )),
+                      const SizedBox(height: 7),
+                      Text('Send a message to make this space yours.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        )),
+                    ],
+                  ),
+                ),
+              );
+            }
             return ListView.builder(
               controller: _messageScrollController,
               padding: const EdgeInsets.all(16),
@@ -1682,10 +1753,19 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                   padding: const EdgeInsets.only(bottom: 12),
                   child: TextButton(onPressed: _loadingMore ? null : _loadOlder,
                     child: Text(_loadingMore ? 'Loading…' : 'Load older messages'))));
-                final message = _messages[index - (_hasMoreHistory ? 1 : 0)];
+                final messageIndex = index - (_hasMoreHistory ? 1 : 0);
+                final message = _messages[messageIndex];
                 final ownMessage = message['senderId'] == _currentUserId;
                 final created = DateTime.tryParse(message['createdAt']?.toString() ?? '');
                 final local = created?.toLocal();
+                final previousCreated = messageIndex > 0
+                    ? DateTime.tryParse(_messages[messageIndex - 1]['createdAt']?.toString() ?? '')?.toLocal()
+                    : null;
+                final showDateSeparator = local != null &&
+                    (previousCreated == null ||
+                     previousCreated.year != local.year ||
+                     previousCreated.month != local.month ||
+                     previousCreated.day != local.day);
                 final time = local == null ? '' :
                   '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
                 final messageId = message['id'] as String?;
@@ -1696,7 +1776,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                   final emoji = reaction['emoji'];
                   if (emoji is String) reactionCounts[emoji] = (reactionCounts[emoji] ?? 0) + 1;
                 }
-                return TweenAnimationBuilder<double>(
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (showDateSeparator)
+                      _buildDateSeparator(_dateSeparatorLabel(local!), theme),
+                    TweenAnimationBuilder<double>(
                   key: messageKey,
                   tween: Tween<double>(begin: 0, end: 1),
                   duration: const Duration(milliseconds: 320),
@@ -1711,7 +1796,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                   child: Align(
                     alignment: ownMessage ? Alignment.centerRight : Alignment.centerLeft,
                     child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 340),
+                    constraints: BoxConstraints(
+                      maxWidth: (MediaQuery.sizeOf(context).width * 0.84).clamp(0.0, 440.0),
+                    ),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOut,
@@ -1889,6 +1976,8 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                     ),
                   ),
                   ),
+                    ),
+                  ],
                 );
               },
             );
