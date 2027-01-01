@@ -1707,16 +1707,86 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
           future: _history,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done && _messages.isEmpty) {
-              return const Center(child: CircularProgressIndicator());
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CinematicOrbBadge(size: 64),
+                    const SizedBox(height: 18),
+                    const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.2),
+                    ),
+                    const SizedBox(height: 12),
+                    Text('Loading conversation…',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      )),
+                  ],
+                ),
+              );
             }
             if (snapshot.hasError && _messages.isEmpty) {
-              return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.cloud_off_outlined, size: 36),
-                const SizedBox(height: 8),
-                Text(_error ?? 'Could not load messages'),
-                TextButton(onPressed: () => setState(() { _history = _loadHistory(); }),
-                  child: const Text('Retry')),
-              ]));
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: const Color(0xFFECEAF5)),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x0D241B65),
+                          blurRadius: 22,
+                          offset: Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 54,
+                          height: 54,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF1F0),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: const Icon(Icons.cloud_off_rounded,
+                            color: Color(0xFFD65B56), size: 27),
+                        ),
+                        const SizedBox(height: 16),
+                        Text('Couldn’t load this conversation',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF292542),
+                          )),
+                        const SizedBox(height: 7),
+                        Text(_error ?? 'Check your connection and try again.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          )),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: () => setState(() {
+                            _error = null;
+                            _history = _loadHistory();
+                          }),
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Try again'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
             }
             if (_messages.isEmpty) {
               return Center(
