@@ -1573,10 +1573,29 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w700)),
-            Text(_typingLabel ?? _presenceLabel,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: _typingLabel != null ? theme.colorScheme.primary :
-                  (_connected ? Colors.green : theme.colorScheme.onSurfaceVariant))),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.22), end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: Text(
+                _typingLabel ?? _presenceLabel,
+                key: ValueKey<String>(_typingLabel ?? _presenceLabel),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: _typingLabel != null ? theme.colorScheme.primary :
+                    (_connected ? Colors.green : theme.colorScheme.onSurfaceVariant)),
+              ),
+            ),
           ])),
         ]),
         actions: [
@@ -1677,10 +1696,21 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                   final emoji = reaction['emoji'];
                   if (emoji is String) reactionCounts[emoji] = (reactionCounts[emoji] ?? 0) + 1;
                 }
-                return Align(
+                return TweenAnimationBuilder<double>(
                   key: messageKey,
-                  alignment: ownMessage ? Alignment.centerRight : Alignment.centerLeft,
-                  child: ConstrainedBox(
+                  tween: Tween<double>(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, progress, child) => Opacity(
+                    opacity: progress,
+                    child: Transform.translate(
+                      offset: Offset(0, (1 - progress) * 12),
+                      child: child,
+                    ),
+                  ),
+                  child: Align(
+                    alignment: ownMessage ? Alignment.centerRight : Alignment.centerLeft,
+                    child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 340),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
@@ -1829,6 +1859,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                         ],
                       ),
                     ),
+                  ),
                   ),
                 );
               },
