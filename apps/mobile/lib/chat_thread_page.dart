@@ -1953,55 +1953,103 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
               ),
             ),
             const SizedBox(height: 6),
-            TextField(
-              controller: _draftController,
-              onChanged: _onComposerTextChanged,
-              enabled: _draftLoaded && !_draftBusy && !_sending,
-              minLines: 1,
-              maxLines: 3,
-              maxLength: _selectedAttachment == null ? 4000 : 3500,
-              decoration: InputDecoration(
-                hintText: _draftLoaded ? 'Write a message…' : 'Loading…',
-                counterText: '',
-                filled: true,
-                fillColor: const Color(0xFFF6F5FB),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 14),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  borderSide: const BorderSide(color: Color(0xFFECEAF5)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  borderSide: const BorderSide(color: Color(0xFF8B7CFF), width: 1.3),
-                ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF7F6FC),
+                borderRadius: BorderRadius.circular(27),
+                border: Border.all(color: const Color(0xFFE8E5F3)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x0D241B65),
+                    blurRadius: 14,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  IconButton(
+                    tooltip: 'Attach file',
+                    onPressed: _pickingAttachment || _sending ? null : _pickAttachment,
+                    visualDensity: VisualDensity.compact,
+                    icon: _pickingAttachment
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add_rounded),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: _draftController,
+                      onChanged: _onComposerTextChanged,
+                      enabled: _draftLoaded && !_draftBusy && !_sending,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: _selectedAttachment == null ? 4000 : 3500,
+                      textCapitalization: TextCapitalization.sentences,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
+                      decoration: InputDecoration(
+                        hintText: _draftLoaded ? 'Write a message…' : 'Loading…',
+                        counterText: '',
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 12,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Tooltip(
+                    message: _sending ? 'Sending message' : 'Send message',
+                    child: FilledButton(
+                      onPressed: !_draftLoaded || _sending ||
+                              (_draftController.text.trim().isEmpty && _selectedAttachment == null)
+                          ? null
+                          : _sendMessage,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(46, 46),
+                        maximumSize: const Size(46, 46),
+                        padding: EdgeInsets.zero,
+                        shape: const CircleBorder(),
+                        backgroundColor: const Color(0xFF6557DC),
+                        foregroundColor: Colors.white,
+                      ),
+                      child: _sending
+                          ? const SizedBox(
+                              width: 17,
+                              height: 17,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.arrow_upward_rounded, size: 21),
+                    ),
+                  ),
+                ],
               ),
             ),
             if (_draftError != null) Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(_draftError!, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error))),
-            Row(children: [
-              IconButton(
-                tooltip: 'Attach file',
-                onPressed: _pickingAttachment || _sending ? null : _pickAttachment,
-                icon: _pickingAttachment
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.attach_file_rounded),
-              ),
-              const Spacer(),
-              FilledButton.icon(
-                onPressed: !_draftLoaded || _sending || (_draftController.text.trim().isEmpty && _selectedAttachment == null)
-                    ? null : _sendMessage,
-                icon: _sending
-                    ? const SizedBox(width: 16, height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.send_rounded),
-                label: Text(_sending ? 'Sending…' : 'Send'),
-              ),
+              padding: const EdgeInsets.only(top: 6, left: 8),
+              child: Row(children: [
+                Icon(Icons.info_outline_rounded, size: 14,
+                  color: theme.colorScheme.error),
+                const SizedBox(width: 5),
+                Expanded(child: Text(_draftError!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error))),
+              ]),
+            ),
             ]),
           ]),
         )),
