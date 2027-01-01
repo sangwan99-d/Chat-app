@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+// The current Flutter stable SDK marks several Material APIs used here as deprecated.\n// Keep this isolated canvas widget compatible across supported Flutter targets.\n// ignore_for_file: deprecated_member_use\nimport 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 /// Reusable perspective orb for Chat's home, account and conversation surfaces.
