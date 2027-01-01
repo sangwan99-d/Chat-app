@@ -12,10 +12,149 @@ import 'services/multipart_attachment_uploader.dart';
 import 'services/attachment_download_service.dart';
 import 'services/message_sync.dart';
 import 'services/message_cache.dart';
+import 'services/shared_media.dart';
 import 'widgets/cinematic_orb_badge.dart';
 import 'widgets/cinematic_avatar.dart';
 import 'widgets/cinematic_parallax.dart';
 import 'widgets/cinematic_depth_field.dart';
+
+class _SharedMediaSheet extends StatefulWidget {
+  const _SharedMediaSheet({required this.items, required this.onDownload});
+  final List<SharedMediaItem> items;
+  final ValueChanged<SharedMediaItem> onDownload;
+
+  @override
+  State<_SharedMediaSheet> createState() => _SharedMediaSheetState();
+}
+
+class _SharedMediaSheetState extends State<_SharedMediaSheet> {
+  SharedMediaKind _selected = SharedMediaKind.image;
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = widget.items.where((item) =>
+      _selected == SharedMediaKind.file
+        ? item.kind == SharedMediaKind.file
+        : item.kind == _selected).toList();
+    final label = switch (_selected) {
+      SharedMediaKind.image => 'Images',
+      SharedMediaKind.video => 'Videos',
+      SharedMediaKind.audio => 'Audio',
+      SharedMediaKind.file => 'Files',
+    };
+    final icon = switch (_selected) {
+      SharedMediaKind.image => Icons.image_outlined,
+      SharedMediaKind.video => Icons.movie_outlined,
+      SharedMediaKind.audio => Icons.audio_file_outlined,
+      SharedMediaKind.file => Icons.insert_drive_file_outlined,
+    };
+    return Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.78),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF8F7FC),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      child: SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 12),
+          Container(width: 38, height: 4, decoration: BoxDecoration(
+            color: const Color(0xFFD9D6E7), borderRadius: BorderRadius.circular(4))),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+            child: Row(children: [
+              const Expanded(child: Text('Shared media',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900,
+                  color: Color(0xFF292545)))),
+              Text('${widget.items.length} items',
+                style: const TextStyle(color: Color(0xFF817D95), fontSize: 12)),
+            ]),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Row(children: [
+              for (final entry in [
+                (SharedMediaKind.image, 'Images', Icons.image_outlined),
+                (SharedMediaKind.video, 'Videos', Icons.movie_outlined),
+                (SharedMediaKind.audio, 'Audio', Icons.audio_file_outlined),
+                (SharedMediaKind.file, 'Files', Icons.insert_drive_file_outlined),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    avatar: Icon(entry.$3, size: 16),
+                    label: Text(entry.$2),
+                    selected: _selected == entry.$1,
+                    onSelected: (_) => setState(() => _selected = entry.$1),
+                  ),
+                ),
+            ]),
+          ),
+          const Divider(height: 1),
+          Flexible(
+            child: filtered.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 44, horizontal: 24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(icon, size: 38, color: const Color(0xFF9A92C9)),
+                    const SizedBox(height: 10),
+                    Text('No $label yet', style: const TextStyle(
+                      fontWeight: FontWeight.w800, color: Color(0xFF38344F))),
+                    const SizedBox(height: 4),
+                    const Text('Shared items from the loaded conversation history appear here.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFF817D95), fontSize: 12)),
+                  ]),
+                )
+              : ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1, indent: 58),
+                  itemBuilder: (context, index) {
+                    final item = filtered[index];
+                    final sender = item.message['sender'] is Map
+                      ? Map<String, dynamic>.from(item.message['sender'] as Map)
+                      : <String, dynamic>{};
+                    final senderName = sender['displayName'] as String?
+                      ?? sender['username'] as String? ?? 'Member';
+                    final date = item.createdAt?.toLocal();
+                    final dateLabel = date == null ? '' :
+                      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+                    final size = item.sizeBytes == null ? '' :
+                      item.sizeBytes! < 1024 * 1024
+                        ? '${(item.sizeBytes! / 1024).toStringAsFixed(1)} KB'
+                        : '${(item.sizeBytes! / (1024 * 1024)).toStringAsFixed(1)} MB';
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      leading: Container(width: 42, height: 42,
+                        decoration: BoxDecoration(color: const Color(0xFFECE9FF),
+                          borderRadius: BorderRadius.circular(13)),
+                        child: Icon(switch (item.kind) {
+                          SharedMediaKind.image => Icons.image_rounded,
+                          SharedMediaKind.video => Icons.movie_rounded,
+                          SharedMediaKind.audio => Icons.audio_file_rounded,
+                          SharedMediaKind.file => Icons.insert_drive_file_rounded,
+                        }, color: const Color(0xFF6557DC))),
+                      title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text([senderName, if (size.isNotEmpty) size, if (dateLabel.isNotEmpty) dateLabel].join(' · '),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: IconButton(
+                        tooltip: 'Download ${item.name}',
+                        icon: const Icon(Icons.download_rounded),
+                        onPressed: () => widget.onDownload(item),
+                      ),
+                      onTap: () => widget.onDownload(item),
+                    );
+                  },
+                ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
 
 class ChatThreadPage extends StatefulWidget {
   const ChatThreadPage({super.key, required this.api, required this.conversation, this.draftStore});
@@ -1493,6 +1632,29 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
     if (selectedMessageId != null) await _jumpToSearchResult(selectedMessageId);
   }
 
+  Future<void> _showSharedMedia() async {
+    final items = SharedMediaItem.fromMessages(_messages);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          var selectedKind = SharedMediaKind.values.first;
+          // The selection is held by the sheet state below.
+          return _SharedMediaSheet(
+            items: items,
+            onDownload: (item) {
+              Navigator.of(sheetContext).pop();
+              _downloadAttachment(item.message);
+            },
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showGroupDetails() async {
     if (widget.conversation['type'] != 'GROUP') return;
     final memberships = (widget.conversation['memberships'] as List? ?? const [])
@@ -1703,6 +1865,11 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
             icon: const Icon(Icons.info_outline_rounded),
             onPressed: _showGroupDetails,
           ),
+        IconButton(
+          tooltip: 'Shared media',
+          icon: const Icon(Icons.folder_shared_outlined),
+          onPressed: _showSharedMedia,
+        ),
         IconButton(tooltip: 'Search messages', icon: const Icon(Icons.search_rounded),
           onPressed: _searchConversationMessages),
         if (_directPeerUsername != null && _blockStateLoaded)
