@@ -2136,12 +2136,11 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                   title: 'Your chats will appear here',
                   subtitle: 'Start a conversation to say hello.');
                 final searched = ConversationList.filter(list, _conversationQuery);
-                final filtered = searched.where((conversation) {
-                  final preferences = conversation['myPreferences'] as Map<String, dynamic>? ?? const {};
-                  final archived = preferences['archivedAt'] != null;
-                  final unreadCount = (conversation['unreadCount'] as num?)?.toInt() ?? 0;
-                  return archived == _showArchived && (!_showUnreadOnly || unreadCount > 0);
-                }).toList();
+                final filtered = ConversationList.filterByStatus(
+                  searched,
+                  archived: _showArchived,
+                  unreadOnly: _showUnreadOnly,
+                );
                 return Column(children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),

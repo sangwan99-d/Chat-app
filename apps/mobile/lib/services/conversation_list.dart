@@ -27,6 +27,19 @@ class ConversationList {
     }).toList();
   }
 
+  static List<Map<String, dynamic>> filterByStatus(
+    List<Map<String, dynamic>> conversations, {
+    bool archived = false,
+    bool unreadOnly = false,
+  }) {
+    return conversations.where((conversation) {
+      final preferences = conversation['myPreferences'] as Map<String, dynamic>? ?? const {};
+      final isArchived = preferences['archivedAt'] != null;
+      final unreadCount = (conversation['unreadCount'] as num?)?.toInt() ?? 0;
+      return isArchived == archived && (!unreadOnly || unreadCount > 0);
+    }).toList();
+  }
+
   /// Conversation-list preview for the latest message.
   /// [now] is injectable so relative-date labels can be tested deterministically.
   static String preview(Map<String, dynamic> conversation, {DateTime? now}) {

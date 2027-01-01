@@ -33,24 +33,30 @@ void main() {
     });
   });
 
-  group('ConversationList unread filtering', () {
+  group('ConversationList.filterByStatus', () {
     final conversations = [
-      {'title': 'Read chat', 'unreadCount': 0, 'myPreferences': {}},
-      {'title': 'Unread chat', 'unreadCount': 3, 'myPreferences': {}},
+      {'title': 'Read chat', 'unreadCount': 0, 'myPreferences': <String, dynamic>{}},
+      {'title': 'Unread chat', 'unreadCount': 3, 'myPreferences': <String, dynamic>{}},
       {'title': 'Archived unread', 'unreadCount': 2,
-        'myPreferences': {'archivedAt': '2026-12-30T10:00:00.000Z'}},
+        'myPreferences': <String, dynamic>{'archivedAt': '2026-12-30T10:00:00.000Z'}},
     ];
 
+    test('returns every active conversation by default', () {
+      expect(ConversationList.filterByStatus(conversations),
+        [conversations[0], conversations[1]]);
+    });
+
     test('unread filter returns only unread active conversations', () {
-      final active = conversations.where((item) =>
-        (item['myPreferences'] as Map)['archivedAt'] == null).toList();
-      expect(active.where((item) => (item['unreadCount'] as int) > 0).toList(),
+      expect(ConversationList.filterByStatus(conversations, unreadOnly: true),
         [conversations[1]]);
     });
 
-    test('archive and unread states remain independent', () {
-      expect((conversations[2]['unreadCount'] as int), greaterThan(0));
-      expect((conversations[2]['myPreferences'] as Map)['archivedAt'], isNotNull);
+    test('archived filter is separate from unread filtering', () {
+      expect(ConversationList.filterByStatus(conversations, archived: true),
+        [conversations[2]]);
+      expect(ConversationList.filterByStatus(
+        conversations, archived: true, unreadOnly: true),
+        [conversations[2]]);
     });
   });
 
