@@ -262,7 +262,7 @@ void main() {
     final id = await pending.getOrCreate('conversation-a', 'hello');
 
     expect(id, matches(RegExp(r'^[A-Za-z0-9_-]{8,64}$')));
-    expect(jsonDecode(storage.values['chat.pending-message.conversation-a']!)['id'], id);
+    expect(jsonDecode(storage.values['chat.pending-message.conversation-a']!)['messages'][0]['id'], id);
   });
 
   test('a stale completion cannot clear the current pending retry record', () async {
