@@ -2312,29 +2312,50 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                   const SizedBox(width: 5),
                   Tooltip(
                     message: _sending ? 'Sending message' : 'Send message',
-                    child: FilledButton(
-                      onPressed: !_draftLoaded || _sending ||
+                    child: AnimatedScale(
+                      duration: const Duration(milliseconds: 170),
+                      curve: Curves.easeOutCubic,
+                      scale: !_draftLoaded || _sending ||
                               (_draftController.text.trim().isEmpty && _selectedAttachment == null)
-                          ? null
-                          : _sendMessage,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(46, 46),
-                        maximumSize: const Size(46, 46),
-                        padding: EdgeInsets.zero,
-                        shape: const CircleBorder(),
-                        backgroundColor: const Color(0xFF6557DC),
-                        foregroundColor: Colors.white,
+                          ? 0.94 : 1,
+                      child: FilledButton(
+                        onPressed: !_draftLoaded || _sending ||
+                                (_draftController.text.trim().isEmpty && _selectedAttachment == null)
+                            ? null
+                            : _sendMessage,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(46, 46),
+                          maximumSize: const Size(46, 46),
+                          padding: EdgeInsets.zero,
+                          shape: const CircleBorder(),
+                          backgroundColor: const Color(0xFF6557DC),
+                          foregroundColor: Colors.white,
+                        ),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          switchInCurve: Curves.easeOutBack,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) => ScaleTransition(
+                            scale: animation,
+                            child: FadeTransition(opacity: animation, child: child),
+                          ),
+                          child: _sending
+                              ? const SizedBox(
+                                  key: ValueKey('message-sending'),
+                                  width: 17,
+                                  height: 17,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.arrow_upward_rounded,
+                                  key: ValueKey('message-send'),
+                                  size: 21,
+                                ),
+                        ),
                       ),
-                      child: _sending
-                          ? const SizedBox(
-                              width: 17,
-                              height: 17,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.arrow_upward_rounded, size: 21),
                     ),
                   ),
                 ],
