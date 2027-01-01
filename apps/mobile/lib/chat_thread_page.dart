@@ -1791,6 +1791,82 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                                 Text(_receiptLabel(message),
                                   style: const TextStyle(fontSize: 10, color: Colors.white70)),
                               ],
+                              if (message['deletedAt'] == null)
+                                PopupMenuButton<String>(
+                                  tooltip: 'Message actions',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 32,
+                                    minHeight: 30,
+                                  ),
+                                  onSelected: (action) {
+                                    if (action == 'edit') _editMessage(message);
+                                    else if (action == 'delete') _deleteMessage(message);
+                                    else if (action.startsWith('react:')) {
+                                      _toggleReaction(message, action.substring(6));
+                                    } else if (action == 'pin') {
+                                      _togglePin(message);
+                                    } else if (action == 'download') {
+                                      _downloadAttachment(message);
+                                    } else if (action == 'copy') {
+                                      _copyMessage(message);
+                                    } else if (action == 'reply') {
+                                      _startReply(message);
+                                    }
+                                  },
+                                  itemBuilder: (context) => [
+                                    if (ownMessage && message['kind'] == 'TEXT' &&
+                                        message['protocolVersion'] == 0)
+                                      const PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text('Edit message'),
+                                      ),
+                                    const PopupMenuItem(
+                                      value: 'reply',
+                                      child: Row(children: [
+                                        Icon(Icons.reply_rounded, size: 18),
+                                        SizedBox(width: 10),
+                                        Text('Reply'),
+                                      ]),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: 'copy',
+                                      child: Row(children: [
+                                        Icon(Icons.copy_rounded, size: 18),
+                                        SizedBox(width: 10),
+                                        Text('Copy message'),
+                                      ]),
+                                    ),
+                                    if (message['kind'] == 'FILE')
+                                      const PopupMenuItem(
+                                        value: 'download',
+                                        child: Text('Download file'),
+                                      ),
+                                    for (final emoji in _reactionEmojis)
+                                      PopupMenuItem(
+                                        value: 'react:$emoji',
+                                        child: Text('React $emoji'),
+                                      ),
+                                    PopupMenuItem(
+                                      value: 'pin',
+                                      child: Text(message['pinnedAt'] == null
+                                          ? 'Pin message'
+                                          : 'Unpin message'),
+                                    ),
+                                    if (ownMessage)
+                                      const PopupMenuItem(
+                                        value: 'delete',
+                                        child: Text('Delete for everyone'),
+                                      ),
+                                  ],
+                                  icon: Icon(
+                                    Icons.more_horiz_rounded,
+                                    size: 17,
+                                    color: ownMessage
+                                        ? Colors.white70
+                                        : const Color(0xFF8A879A),
+                                  ),
+                                ),
                             ]),
                             if (reactionCounts.isNotEmpty) ...[
                               const SizedBox(height: 8),
@@ -1808,54 +1884,6 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                                 )).toList()),
                             ],
                           ],
-                          if (message['deletedAt'] == null)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: PopupMenuButton<String>(
-                                tooltip: 'Message actions',
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(minWidth: 44, minHeight: 36),
-                                onSelected: (action) {
-                                  if (action == 'edit') _editMessage(message);
-                                  else if (action == 'delete') _deleteMessage(message);
-                                  else if (action.startsWith('react:')) _toggleReaction(message, action.substring(6));
-                                  else if (action == 'pin') _togglePin(message);
-                                  else if (action == 'download') _downloadAttachment(message);
-                                  else if (action == 'copy') _copyMessage(message);
-                                  else if (action == 'reply') _startReply(message);
-                                },
-                                itemBuilder: (context) => [
-                                  if (ownMessage && message['kind'] == 'TEXT' && message['protocolVersion'] == 0)
-                                    const PopupMenuItem(value: 'edit', child: Text('Edit message')),
-                                  const PopupMenuItem(
-                                    value: 'reply',
-                                    child: Row(children: [
-                                      Icon(Icons.reply_rounded, size: 18),
-                                      SizedBox(width: 10),
-                                      Text('Reply'),
-                                    ]),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'copy',
-                                    child: Row(children: [
-                                      Icon(Icons.copy_rounded, size: 18),
-                                      SizedBox(width: 10),
-                                      Text('Copy message'),
-                                    ]),
-                                  ),
-                                  if (message['kind'] == 'FILE')
-                                    const PopupMenuItem(value: 'download', child: Text('Download file')),
-                                  for (final emoji in _reactionEmojis)
-                                    PopupMenuItem(value: 'react:$emoji', child: Text('React $emoji')),
-                                  PopupMenuItem(value: 'pin',
-                                    child: Text(message['pinnedAt'] == null ? 'Pin message' : 'Unpin message')),
-                                  if (ownMessage)
-                                    const PopupMenuItem(value: 'delete', child: Text('Delete for everyone')),
-                                ],
-                                icon: Icon(Icons.more_horiz_rounded, size: 19,
-                                  color: ownMessage ? Colors.white70 : const Color(0xFF8A879A)),
-                              ),
-                            ),
                         ],
                       ),
                     ),
