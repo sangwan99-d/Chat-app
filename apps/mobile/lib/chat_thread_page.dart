@@ -13,6 +13,7 @@ import 'services/attachment_download_service.dart';
 import 'services/message_sync.dart';
 import 'services/message_cache.dart';
 import 'widgets/cinematic_orb_badge.dart';
+import 'widgets/cinematic_depth_field.dart';
 
 class ChatThreadPage extends StatefulWidget {
   const ChatThreadPage({super.key, required this.api, required this.conversation, this.draftStore});
@@ -1713,7 +1714,11 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
           ),
         ],
       ),
-      body: Column(children: [
+      body: Stack(children: [
+        const Positioned.fill(
+          child: IgnorePointer(child: CinematicDepthField(opacity: 0.10)),
+        ),
+        Column(children: [
         if (_peerBlocked && _directPeerUsername != null)
           Material(
             color: theme.colorScheme.errorContainer,
@@ -1915,7 +1920,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (showDateSeparator)
-                      _buildDateSeparator(_dateSeparatorLabel(local!), theme),
+                      _buildDateSeparator(_dateSeparatorLabel(local), theme),
                     TweenAnimationBuilder<double>(
                   key: messageKey,
                   tween: Tween<double>(begin: 0, end: 1),
@@ -2341,8 +2346,9 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
               ]),
             ),
             ]),
-          ]),
-        )),
+          ),
+        ),
+      ]),
       ]),
     );
   }
