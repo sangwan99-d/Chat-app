@@ -13,6 +13,7 @@ import 'services/attachment_download_service.dart';
 import 'services/message_sync.dart';
 import 'services/message_cache.dart';
 import 'widgets/cinematic_orb_badge.dart';
+import 'widgets/cinematic_avatar.dart';
 import 'widgets/cinematic_depth_field.dart';
 
 class ChatThreadPage extends StatefulWidget {
@@ -1663,7 +1664,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
         backgroundColor: const Color(0xFFF5F4FA),
         surfaceTintColor: Colors.transparent,
         title: Row(children: [
-          const CinematicOrbBadge(size: 30, compact: true),
+          CinematicAvatar(
+            label: title,
+            size: 34,
+            paletteIndex: title.codeUnits.fold<int>(0, (sum, unit) => sum + unit) % 4,
+            isGroup: widget.conversation['type'] == 'GROUP',
+          ),
           const SizedBox(width: 5),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
