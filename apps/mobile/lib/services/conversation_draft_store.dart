@@ -181,9 +181,9 @@ class SecurePendingMessageStore {
     try {
       final content = utf8.decode(base64Url.decode(encoded));
       if (content.isEmpty || content.length > 4000 ||
-          _fingerprint(content, replyTo as String?) != fingerprint) return null;
+          _fingerprint(content, replyTo) != fingerprint) return null;
       return PendingTextMessageRecord(
-        id: id, content: content, replyToMessageId: replyTo as String?,
+        id: id, content: content, replyToMessageId: replyTo,
       );
     } catch (_) {
       return null;
