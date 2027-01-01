@@ -32,18 +32,20 @@ class _CinematicPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final progress = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
     return AnimatedBuilder(
-      animation: progress,
+      animation: Listenable.merge([animation, secondaryAnimation]),
       child: child,
       builder: (context, page) {
-        final value = progress.value;
+        final enter = Curves.easeOutCubic.transform(animation.value).clamp(0.0, 1.0);
+        final exit = Curves.easeInCubic.transform(secondaryAnimation.value).clamp(0.0, 1.0);
         final transform = Matrix4.identity()
-          ..setEntry(3, 2, 0.0012)
-          ..rotateY((1 - value) * 0.045)
-          ..translate(0.0, 14 * (1 - value));
+          ..setEntry(3, 2, 0.0015)
+          ..rotateY((1 - enter) * 0.055 - exit * 0.028)
+          ..rotateX((1 - enter) * 0.018)
+          ..scale(1 - exit * 0.025)
+          ..translate(0.0, (1 - enter) * 18 + exit * 7);
         return Opacity(
-          opacity: value.clamp(0.0, 1.0),
+          opacity: (enter * (1 - exit * 0.28)).clamp(0.0, 1.0),
           child: Transform(
             alignment: Alignment.center,
             transform: transform,
