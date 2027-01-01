@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+
 import 'package:chat/services/conversation_draft_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
