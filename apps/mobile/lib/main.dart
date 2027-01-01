@@ -11,6 +11,7 @@ import 'services/conversation_list.dart';
 import 'services/message_receipt_status.dart';
 import 'services/realtime_client.dart';
 import 'widgets/cinematic_auth_backdrop.dart';
+import 'widgets/cinematic_orb_badge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -646,15 +647,7 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                     colors: [Color(0xFF292454), Color(0xFF7668DC)]),
                 ),
                 child: Row(children: [
-                  Container(width: 54, height: 54,
-                    decoration: BoxDecoration(color: Colors.white.withOpacity(0.16),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: Colors.white24)),
-                    child: Center(child: Text(
-                      displayName.isEmpty ? '?' : displayName.substring(0, 1).toUpperCase(),
-                      style: const TextStyle(color: Colors.white, fontSize: 22,
-                        fontWeight: FontWeight.w800))),
-                  ),
+                  const CinematicOrbBadge(size: 48, compact: true),
                   const SizedBox(width: 13),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -1885,18 +1878,9 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                 ),
                 child: Stack(children: [
                   Positioned(
-                    right: -18,
-                    top: -26,
-                    child: IgnorePointer(
-                      child: Container(
-                        width: 118,
-                        height: 118,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white.withOpacity(0.09), width: 1.2),
-                        ),
-                      ),
-                    ),
+                    right: -34,
+                    top: -43,
+                    child: const CinematicOrbBadge(size: 104),
                   ),
                   Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
