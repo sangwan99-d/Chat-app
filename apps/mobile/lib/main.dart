@@ -778,16 +778,34 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
   Widget _accountHubTile(BuildContext sheetContext, IconData icon,
       String title, String subtitle, String value, {Color? color}) {
     final tint = color ?? const Color(0xFF6254D9);
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      leading: Container(width: 42, height: 42,
-        decoration: BoxDecoration(color: tint.withOpacity(0.09),
-          borderRadius: BorderRadius.circular(14)),
-        child: Icon(icon, color: tint, size: 21)),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
-      trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFFAAA6BC)),
-      onTap: () => Navigator.pop(sheetContext, value),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 7),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: const Color(0xFFEAE8F3)),
+        boxShadow: [BoxShadow(
+          color: const Color(0xFF292454).withOpacity(0.035),
+          blurRadius: 12, offset: const Offset(0, 4),
+        )],
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+        leading: Container(width: 42, height: 42,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [tint.withOpacity(0.16), tint.withOpacity(0.07)],
+            ),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(icon, color: tint, size: 21)),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
+        trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFFAAA6BC)),
+        onTap: () => Navigator.pop(sheetContext, value),
+      ),
     );
   }
 
@@ -2052,13 +2070,21 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                                 recipientIds: recipientIds, isGroup: isGroup)
                             : null;
                         final preview = ConversationList.preview(conversation, now: DateTime.now());
-                        return Container(
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
                           margin: const EdgeInsets.only(bottom: 10),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft, end: Alignment.bottomRight,
+                              colors: [Color(0xFFFFFFFF), Color(0xFFFCFBFF)],
+                            ),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFFECEAF5)),
-                            boxShadow: [BoxShadow(color: const Color(0xFF211A55).withOpacity(0.035), blurRadius: 16, offset: const Offset(0, 5))],
+                            border: Border.all(color: const Color(0xFFE9E6F4)),
+                            boxShadow: [BoxShadow(
+                              color: const Color(0xFF211A55).withOpacity(0.045),
+                              blurRadius: 18, offset: const Offset(0, 6),
+                            )],
                           ),
                           child: ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           leading: Stack(clipBehavior: Clip.none, children: [
