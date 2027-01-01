@@ -12,6 +12,7 @@ import 'services/message_receipt_status.dart';
 import 'services/realtime_client.dart';
 import 'widgets/cinematic_auth_backdrop.dart';
 import 'widgets/cinematic_orb_badge.dart';
+import 'widgets/cinematic_depth_field.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -237,6 +238,11 @@ class _AuthPageState extends State<AuthPage> {
             ),
           ),
           const Positioned.fill(child: CinematicAuthBackdrop()),
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: CinematicDepthField(opacity: 0.12, tint: Color(0xFFB9B0FF)),
+            ),
+          ),
           Positioned(top: -95, right: -85,
             child: Container(width: 250, height: 250,
               decoration: BoxDecoration(shape: BoxShape.circle,
@@ -1938,6 +1944,11 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                   boxShadow: [BoxShadow(color: const Color(0xFF6558E8).withOpacity(0.18), blurRadius: 24, offset: const Offset(0, 10))],
                 ),
                 child: Stack(children: [
+                  const Positioned.fill(
+                    child: IgnorePointer(
+                      child: CinematicDepthField(opacity: 0.34, tint: Color(0xFFD8D2FF)),
+                    ),
+                  ),
                   Positioned(
                     right: -34,
                     top: -43,
