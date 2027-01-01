@@ -36,8 +36,8 @@ class _CinematicPageTransitionsBuilder extends PageTransitionsBuilder {
       animation: Listenable.merge([animation, secondaryAnimation]),
       child: child,
       builder: (context, page) {
-        final enter = Curves.easeOutCubic.transform(animation.value).clamp(0.0, 1.0);
-        final exit = Curves.easeInCubic.transform(secondaryAnimation.value).clamp(0.0, 1.0);
+        final enter = Curves.easeOutCubic.transform(animation.value).clamp(0.0, 1.0).toDouble();
+        final exit = Curves.easeInCubic.transform(secondaryAnimation.value).clamp(0.0, 1.0).toDouble();
         final transform = Matrix4.identity()
           ..setEntry(3, 2, 0.0015)
           ..rotateY((1 - enter) * 0.055 - exit * 0.028)
@@ -45,7 +45,7 @@ class _CinematicPageTransitionsBuilder extends PageTransitionsBuilder {
           ..scale(1 - exit * 0.025)
           ..translate(0.0, (1 - enter) * 18 + exit * 7);
         return Opacity(
-          opacity: (enter * (1 - exit * 0.28)).clamp(0.0, 1.0),
+          opacity: (enter * (1 - exit * 0.28)).clamp(0.0, 1.0).toDouble(),
           child: Transform(
             alignment: Alignment.center,
             transform: transform,
