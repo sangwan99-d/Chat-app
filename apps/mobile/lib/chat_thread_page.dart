@@ -922,31 +922,34 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
 
 
   Future<void> _retryPendingTextMessage() async {
-    if (!mounted || !_draftLoaded || !_connected || _sending || _selectedAttachment != null) return;
-    PendingTextMessageRecord? pending;
+    if (!mounted || !_draftLoaded || !_connected || _sending ||
+        _selectedAttachment != null) return;
+    await _deliverPendingTextQueue();
+  }
+
+  /// Delivers the secure outbox strictly in insertion order. A failure leaves
+  /// the head record and every later message intact for the next reconnect.
+  Future<void> _deliverPendingTextQueue() async {
+    if (!mounted || !_connected || _sending) return;
+    setState(() => _sending = true);
     try {
-      pending = await _pendingMessageStore.readPending(_conversationId);
-      if (pending == null || !mounted || !_connected || _sending) return;
-      setState(() => _sending = true);
-      final message = await widget.api.sendMessage(
-        conversationId: _conversationId,
-        content: pending.content,
-        clientMessageId: pending.id,
-        replyToMessageId: pending.replyToMessageId,
-      );
-      await _pendingMessageStore.clear(_conversationId, expectedId: pending.id);
-      if (!mounted) return;
-      _appendMessage(message);
-      if (_draftController.text.trim() == pending.content &&
-          (_replyTarget == null || _replyTarget?['id'] == pending.replyToMessageId)) {
-        _draftController.clear();
-        _replyTarget = null;
-        await _enqueueDraftWrite('');
+      while (mounted && _connected) {
+        final queue = await _pendingMessageStore.readPendingMessages(_conversationId);
+        if (queue.isEmpty) break;
+        final pending = queue.first;
+        final message = await widget.api.sendMessage(
+          conversationId: _conversationId,
+          content: pending.content,
+          clientMessageId: pending.id,
+          replyToMessageId: pending.replyToMessageId,
+        );
+        await _pendingMessageStore.clear(_conversationId, expectedId: pending.id);
+        if (!mounted) return;
+        _appendMessage(message);
       }
     } catch (_) {
-      // Keep the secure pending record and draft. A later reconnect/resume retries
-      // with the same idempotency key, so an accepted-but-unacknowledged send
-      // cannot create a duplicate message.
+      // Preserve the failed head and later records. Retrying the same idempotency
+      // key makes an accepted-but-unacknowledged send safe from duplication.
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -1051,23 +1054,38 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
           expectedClientMessageId: completedClientMessageId);
         _savedPendingAttachment = null;
       } else {
-        final retryId = await _pendingMessageStore.getOrCreate(
+        await _pendingMessageStore.enqueue(
           _conversationId, content,
           replyToMessageId: _replyTarget?['id'] as String?,
         );
-        message = await widget.api.sendMessage(
-          conversationId: _conversationId,
-          content: content,
-          clientMessageId: retryId,
-          replyToMessageId: _replyTarget?['id'] as String?,
-        );
-        await _pendingMessageStore.clear(_conversationId, expectedId: retryId);
+        // Once durably queued, clear the composer so the user can continue
+        // writing while delivery is unavailable.
+        _draftController.clear();
+        _replyTarget = null;
+        await _enqueueDraftWrite('');
+        if (_connected) {
+          final queue = await _pendingMessageStore.readPendingMessages(_conversationId);
+          for (final pending in queue) {
+            final delivered = await widget.api.sendMessage(
+              conversationId: _conversationId,
+              content: pending.content,
+              clientMessageId: pending.id,
+              replyToMessageId: pending.replyToMessageId,
+            );
+            await _pendingMessageStore.clear(_conversationId, expectedId: pending.id);
+            if (!mounted) return;
+            _appendMessage(delivered);
+          }
+        }
+        message = <String, dynamic>{};
       }
       if (!mounted) return;
-      if (_replyTarget != null) {
-        message = {...message, 'replyTo': Map<String, dynamic>.from(_replyTarget!)};
+      if (file != null) {
+        if (_replyTarget != null) {
+          message = {...message, 'replyTo': Map<String, dynamic>.from(_replyTarget!)};
+        }
+        _appendMessage(message);
       }
-      _appendMessage(message);
       _draftController.clear();
       _selectedAttachment = null;
       _replyTarget = null;
