@@ -12,6 +12,7 @@ import 'services/multipart_attachment_uploader.dart';
 import 'services/attachment_download_service.dart';
 import 'services/message_sync.dart';
 import 'services/message_cache.dart';
+import 'widgets/cinematic_orb_badge.dart';
 
 class ChatThreadPage extends StatefulWidget {
   const ChatThreadPage({super.key, required this.api, required this.conversation, this.draftStore});
@@ -1566,13 +1567,17 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
       appBar: AppBar(
         backgroundColor: const Color(0xFFF5F4FA),
         surfaceTintColor: Colors.transparent,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text(_typingLabel ?? _presenceLabel,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: _typingLabel != null ? theme.colorScheme.primary :
-                (_connected ? Colors.green : theme.colorScheme.onSurfaceVariant))),
+        title: Row(children: [
+          const CinematicOrbBadge(size: 30, compact: true),
+          const SizedBox(width: 5),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(_typingLabel ?? _presenceLabel,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: _typingLabel != null ? theme.colorScheme.primary :
+                  (_connected ? Colors.green : theme.colorScheme.onSurfaceVariant))),
+          ])),
         ]),
         actions: [
         if (widget.conversation['type'] == 'GROUP')
