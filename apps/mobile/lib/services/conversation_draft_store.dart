@@ -81,10 +81,23 @@ class PendingTextMessageRecord {
   final String id;
   final String content;
   final String? replyToMessageId;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'content': base64UrlEncode(utf8.encode(content)),
+    'fingerprint': _recordFingerprint(content, replyToMessageId),
+    'replyToMessageId': replyToMessageId,
+  };
+
+  static String _recordFingerprint(String content, String? replyToMessageId) =>
+      sha256.convert(utf8.encode(jsonEncode({
+        'content': content,
+        'replyToMessageId': replyToMessageId,
+      }))).toString();
 }
 
-/// Persists retry identity and payload in platform secure storage before send.
-/// The payload is retained only until the server acknowledges the idempotent send.
+/// Secure, ordered, multi-message outbox. Version 3 stores a bounded queue;
+/// version 2 and the original single-record format are migrated on read.
 class SecurePendingMessageStore {
   SecurePendingMessageStore({SecureKeyValueStore? storage})
       : _storage = storage ??
@@ -92,6 +105,7 @@ class SecurePendingMessageStore {
 
   final SecureKeyValueStore _storage;
   static final Map<String, Future<void>> _operations = {};
+  static const int maximumQueuedMessages = 100;
 
   Future<T> _serialized<T>(String key, Future<T> Function() operation) async {
     final previous = _operations[key] ?? Future<void>.value();
@@ -116,11 +130,117 @@ class SecurePendingMessageStore {
   }
 
   String _fingerprint(String content, String? replyToMessageId) =>
-      sha256.convert(utf8.encode(jsonEncode({
-        'content': content,
-        'replyToMessageId': replyToMessageId,
-      }))).toString();
+      PendingTextMessageRecord._recordFingerprint(content, replyToMessageId);
 
+  String _newId() => base64UrlEncode(
+    List<int>.generate(24, (_) => Random.secure().nextInt(256)),
+  ).replaceAll('=', '');
+
+  Future<List<PendingTextMessageRecord>> _readQueue(String key) async {
+    final raw = await _storage.read(key: key);
+    if (raw == null) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic> && decoded['version'] == 3 &&
+          decoded['messages'] is List) {
+        final records = <PendingTextMessageRecord>[];
+        for (final item in decoded['messages'] as List) {
+          final record = _decodeRecord(item);
+          if (record == null) throw const FormatException('Invalid queued message.');
+          records.add(record);
+        }
+        if (records.length > maximumQueuedMessages) {
+          throw const FormatException('Pending queue limit exceeded.');
+        }
+        return records;
+      }
+      // Migrate v2 and legacy single-message records without changing IDs.
+      if (decoded is Map<String, dynamic>) {
+        final record = _decodeLegacyRecord(decoded);
+        if (record != null) {
+          await _writeQueue(key, [record]);
+          return [record];
+        }
+      }
+    } catch (_) {
+      await _storage.delete(key: key);
+    }
+    return [];
+  }
+
+  PendingTextMessageRecord? _decodeRecord(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final id = value['id'];
+    final encoded = value['content'];
+    final replyTo = value['replyToMessageId'];
+    final fingerprint = value['fingerprint'];
+    if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(id) ||
+        encoded is! String ||
+        (replyTo != null && (replyTo is! String || replyTo.length > 128)) ||
+        fingerprint is! String) return null;
+    try {
+      final content = utf8.decode(base64Url.decode(encoded));
+      if (content.isEmpty || content.length > 4000 ||
+          _fingerprint(content, replyTo as String?) != fingerprint) return null;
+      return PendingTextMessageRecord(
+        id: id, content: content, replyToMessageId: replyTo as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  PendingTextMessageRecord? _decodeLegacyRecord(Map<String, dynamic> record) {
+    final id = record['id'];
+    if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(id)) {
+      return null;
+    }
+    try {
+      if (record['version'] == 2) return _decodeRecord(record);
+      if (record['version'] == null && record['payload'] is String) {
+        final content = utf8.decode(base64Url.decode(record['payload'] as String));
+        if (content.isEmpty || content.length > 4000) return null;
+        return PendingTextMessageRecord(id: id, content: content);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _writeQueue(
+    String key, List<PendingTextMessageRecord> records,
+  ) => _storage.write(key: key, value: jsonEncode({
+    'version': 3,
+    'messages': records.map((record) => record.toJson()).toList(),
+  }));
+
+  /// Adds a new logical send with its own idempotency identity.
+  Future<String> enqueue(
+    String conversationId,
+    String payload, {
+    String? replyToMessageId,
+  }) async {
+    if (payload.isEmpty || payload.length > 4000) {
+      throw ArgumentError.value(payload.length, 'payload');
+    }
+    if (replyToMessageId != null && replyToMessageId.length > 128) {
+      throw ArgumentError.value(replyToMessageId, 'replyToMessageId');
+    }
+    final key = _key(conversationId);
+    return _serialized(key, () async {
+      final records = await _readQueue(key);
+      if (records.length >= maximumQueuedMessages) {
+        throw StateError('Your offline message queue is full. Send or remove pending messages first.');
+      }
+      final id = _newId();
+      records.add(PendingTextMessageRecord(
+        id: id, content: payload, replyToMessageId: replyToMessageId,
+      ));
+      await _writeQueue(key, records);
+      return id;
+    });
+  }
+
+  /// Compatibility helper: reuses an existing identity for an identical retry.
   Future<String> getOrCreate(
     String conversationId,
     String payload, {
@@ -131,135 +251,53 @@ class SecurePendingMessageStore {
     }
     final key = _key(conversationId);
     return _serialized(key, () async {
+      final records = await _readQueue(key);
       final fingerprint = _fingerprint(payload, replyToMessageId);
-      final existing = await _storage.read(key: key);
-      if (existing != null) {
-        try {
-          final record = jsonDecode(existing) as Map<String, dynamic>;
-          final id = record['id'];
-          if (id is String &&
-              RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(id)) {
-            if (record['version'] == null && record['payload'] is String) {
-              final legacy = utf8.decode(
-                base64Url.decode(record['payload'] as String),
-              );
-              if (legacy == payload && replyToMessageId == null) {
-                await _writeRecord(key, id, payload, replyToMessageId);
-                return id;
-              }
-              throw StateError(
-                'A previous message is still awaiting server confirmation. '
-                'Reconnect to send it before replacing its text.',
-              );
-            }
-            if (record['version'] == 2 &&
-                record['fingerprint'] == fingerprint) {
-              await _writeRecord(key, id, payload, replyToMessageId);
-              return id;
-            }
-            throw StateError(
-              'A previous message is still awaiting server confirmation. '
-              'Reconnect to send it before replacing its text.',
-            );
-          }
-        } on StateError {
-          rethrow;
-        } catch (_) {
-          // Corrupt metadata cannot be safely retried; replace it.
+      for (final record in records) {
+        if (_fingerprint(record.content, record.replyToMessageId) == fingerprint) {
+          return record.id;
         }
       }
-      final random = Random.secure();
-      final id = base64UrlEncode(
-        List<int>.generate(24, (_) => random.nextInt(256)),
-      ).replaceAll('=', '');
-      await _writeRecord(key, id, payload, replyToMessageId);
+      if (records.isNotEmpty) {
+        throw StateError('A previous message is still awaiting server confirmation. Retry queued messages before reusing this send identity.');
+      }
+      final id = _newId();
+      records.add(PendingTextMessageRecord(
+        id: id, content: payload, replyToMessageId: replyToMessageId,
+      ));
+      await _writeQueue(key, records);
       return id;
     });
   }
 
-  Future<void> _writeRecord(
-    String key,
-    String id,
-    String content,
-    String? replyToMessageId,
-  ) =>
-      _storage.write(
-        key: key,
-        value: jsonEncode({
-          'version': 2,
-          'id': id,
-          'fingerprint': _fingerprint(content, replyToMessageId),
-          'content': base64UrlEncode(utf8.encode(content)),
-          'replyToMessageId': replyToMessageId,
-        }),
-      );
-
-  Future<PendingTextMessageRecord?> readPending(String conversationId) {
+  Future<List<PendingTextMessageRecord>> readPendingMessages(
+    String conversationId,
+  ) {
     final key = _key(conversationId);
-    return _serialized(key, () async {
-      final raw = await _storage.read(key: key);
-      if (raw == null) return null;
-      try {
-        final record = jsonDecode(raw) as Map<String, dynamic>;
-        final id = record['id'];
-        if (id is! String ||
-            !RegExp(r'^[A-Za-z0-9_-]{8,64}$').hasMatch(id)) {
-          throw const FormatException('Invalid pending message ID.');
-        }
-        if (record['version'] == null && record['payload'] is String) {
-          final legacyContent = utf8.decode(
-            base64Url.decode(record['payload'] as String),
-          );
-          if (legacyContent.isEmpty || legacyContent.length > 4000) {
-            throw const FormatException('Invalid legacy pending message.');
-          }
-          await _writeRecord(key, id, legacyContent, null);
-          return PendingTextMessageRecord(id: id, content: legacyContent);
-        }
-        if (record['version'] != 2) {
-          throw const FormatException('Unsupported pending message version.');
-        }
-        final encoded = record['content'];
-        final replyTo = record['replyToMessageId'];
-        final fingerprint = record['fingerprint'];
-        if (encoded is! String ||
-            (replyTo != null &&
-                (replyTo is! String || replyTo.length > 128)) ||
-            fingerprint is! String) {
-          throw const FormatException('Invalid pending message metadata.');
-        }
-        final content = utf8.decode(base64Url.decode(encoded));
-        if (content.isEmpty ||
-            content.length > 4000 ||
-            _fingerprint(content, replyTo as String?) != fingerprint) {
-          throw const FormatException('Pending message integrity check failed.');
-        }
-        return PendingTextMessageRecord(
-          id: id,
-          content: content,
-          replyToMessageId: replyTo,
-        );
-      } catch (_) {
-        await _storage.delete(key: key);
-        return null;
-      }
-    });
+    return _serialized(key, () async => List.unmodifiable(await _readQueue(key)));
   }
 
+  Future<PendingTextMessageRecord?> readPending(String conversationId) async {
+    final records = await readPendingMessages(conversationId);
+    return records.isEmpty ? null : records.first;
+  }
+
+  /// Removes only the acknowledged record; all later queue entries are retained.
   Future<void> clear(String conversationId, {String? expectedId}) {
     final key = _key(conversationId);
     return _serialized(key, () async {
-      if (expectedId != null) {
-        final existing = await _storage.read(key: key);
-        if (existing == null) return;
-        try {
-          final record = jsonDecode(existing) as Map<String, dynamic>;
-          if (record['id'] != expectedId) return;
-        } catch (_) {
-          // A corrupt record can be cleared because it cannot be retried safely.
-        }
+      if (expectedId == null) {
+        await _storage.delete(key: key);
+        return;
       }
-      await _storage.delete(key: key);
+      final records = await _readQueue(key);
+      final remaining = records.where((record) => record.id != expectedId).toList();
+      if (remaining.length == records.length) return;
+      if (remaining.isEmpty) {
+        await _storage.delete(key: key);
+      } else {
+        await _writeQueue(key, remaining);
+      }
     });
   }
 }
