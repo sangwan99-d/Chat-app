@@ -636,19 +636,126 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
       final profile = await widget.api.me();
       if (!mounted) return;
       final user = profile['user'] as Map<String, dynamic>? ?? const {};
-      controller = TextEditingController(text: user['displayName'] as String? ?? '');
+      final currentName = user['displayName'] as String? ?? '';
+      final username = user['username'] as String? ?? '';
+      controller = TextEditingController(text: currentName);
       final formKey = GlobalKey<FormState>();
-      final name = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
-        title: const Text('Edit profile'),
-        content: Form(key: formKey, child: TextFormField(controller: controller, autofocus: true, maxLength: 80,
-          textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Display name'),
-          validator: (value) { final valueTrimmed = value?.trim() ?? ''; return valueTrimmed.isEmpty ? 'Enter a display name.' : valueTrimmed.length > 80 ? 'Use 80 characters or fewer.' : null; })),
-        actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: () { if (formKey.currentState?.validate() == true) Navigator.of(dialogContext).pop(controller!.text.trim()); }, child: const Text('Save'))],
-      ));
-      if (name == null || name.trim().isEmpty) return;
+      final name = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (sheetContext, setSheetState) => Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFFF8F7FC),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(child: Container(
+                          width: 40, height: 4,
+                          decoration: BoxDecoration(color: const Color(0xFFD9D6E7),
+                            borderRadius: BorderRadius.circular(4)),
+                        )),
+                        const SizedBox(height: 22),
+                        const Text('YOUR IDENTITY', textAlign: TextAlign.center,
+                          style: TextStyle(color: Color(0xFF7668DC), fontSize: 10,
+                            fontWeight: FontWeight.w900, letterSpacing: 2.2)),
+                        const SizedBox(height: 14),
+                        Center(child: CinematicParallax(
+                          child: CinematicAvatar(
+                            label: controller!.text.trim().isEmpty ? currentName : controller.text.trim(),
+                            size: 92, paletteIndex: 0,
+                          ),
+                        )),
+                        const SizedBox(height: 12),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          child: Text(
+                            controller.text.trim().isEmpty ? currentName : controller.text.trim(),
+                            key: ValueKey(controller.text.trim()),
+                            textAlign: TextAlign.center, maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Color(0xFF292454), fontSize: 20,
+                              fontWeight: FontWeight.w900, letterSpacing: -0.5),
+                          ),
+                        ),
+                        if (username.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text('@$username', textAlign: TextAlign.center,
+                            style: const TextStyle(color: Color(0xFF817B9A))),
+                        ],
+                        const SizedBox(height: 24),
+                        TextFormField(
+                          controller: controller, autofocus: true, maxLength: 80,
+                          textCapitalization: TextCapitalization.words,
+                          onChanged: (_) => setSheetState(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Display name', hintText: 'How people see you',
+                            prefixIcon: const Icon(Icons.badge_outlined),
+                            filled: true, fillColor: Colors.white,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(17),
+                              borderSide: const BorderSide(color: Color(0xFFE7E3F2))),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(17),
+                              borderSide: const BorderSide(color: Color(0xFFE7E3F2))),
+                          ),
+                          validator: (value) {
+                            final normalized = value?.trim() ?? '';
+                            if (normalized.isEmpty) return 'Enter a display name.';
+                            if (normalized.length > 80) return 'Use 80 characters or fewer.';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          Expanded(child: OutlinedButton(
+                            onPressed: () => Navigator.of(sheetContext).pop(),
+                            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                            child: const Text('Cancel'),
+                          )),
+                          const SizedBox(width: 10),
+                          Expanded(child: FilledButton.icon(
+                            onPressed: () {
+                              if (formKey.currentState?.validate() == true) {
+                                Navigator.of(sheetContext).pop(controller!.text.trim());
+                              }
+                            },
+                            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF6557DC),
+                              minimumSize: const Size.fromHeight(50),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                            icon: const Icon(Icons.check_rounded),
+                            label: const Text('Save profile'),
+                          )),
+                        ]),
+                        const SizedBox(height: 18),
+                        const Text('DESIGNED BY SAHIL SANGWAN', textAlign: TextAlign.center,
+                          style: TextStyle(color: Color(0xFF9A92C9), fontSize: 9,
+                            fontWeight: FontWeight.w800, letterSpacing: 1.8)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      if (name == null || name.trim().isEmpty || name.trim() == currentName) return;
       await widget.api.updateProfile(displayName: name.trim());
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile updated.')),
+      );
     } on ChatApiException catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
@@ -674,6 +781,9 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
     if (!mounted) return;
     final displayName = user['displayName'] as String? ?? 'Your account';
     final username = user['username'] as String? ?? '';
+    final email = user['email'] as String? ?? '';
+    final createdAt = DateTime.tryParse(user['createdAt'] as String? ?? '');
+    final memberSince = createdAt == null ? '' : 'Member since ${createdAt.toLocal().year}';
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -709,6 +819,14 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                         fontWeight: FontWeight.w800)),
                     if (username.isNotEmpty)
                       Text('@$username', style: const TextStyle(color: Color(0xFFD5D0FF))),
+                    if (email.isNotEmpty || memberSince.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        [if (email.isNotEmpty) email, if (memberSince.isNotEmpty) memberSince].join('  •  '),
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFFE0DCFF), fontSize: 10),
+                      ),
+                    ],
                     const SizedBox(height: 3),
                     const Text('CHAT ACCOUNT', style: TextStyle(color: Color(0xFFBDB5FF),
                       fontSize: 9, letterSpacing: 1.8, fontWeight: FontWeight.w800)),
