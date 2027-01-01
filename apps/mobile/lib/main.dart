@@ -32,6 +32,7 @@ class _CinematicPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (MediaQuery.of(context).disableAnimations) return child;
     return AnimatedBuilder(
       animation: Listenable.merge([animation, secondaryAnimation]),
       child: child,
