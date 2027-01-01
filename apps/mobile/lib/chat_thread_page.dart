@@ -1876,6 +1876,14 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                 final messageIndex = index - (_hasMoreHistory ? 1 : 0);
                 final message = _messages[messageIndex];
                 final ownMessage = message['senderId'] == _currentUserId;
+                final isGroupConversation = widget.conversation['type'] == 'GROUP';
+                final sender = message['sender'] is Map
+                    ? Map<String, dynamic>.from(message['sender'] as Map)
+                    : <String, dynamic>{};
+                final senderLabel = (sender['displayName'] as String?)?.trim().isNotEmpty == true
+                    ? (sender['displayName'] as String).trim()
+                    : (sender['username'] as String?)?.trim().isNotEmpty == true
+                        ? (sender['username'] as String).trim() : 'Member';
                 final created = DateTime.tryParse(message['createdAt']?.toString() ?? '');
                 final local = created?.toLocal();
                 final previousMessage = messageIndex > 0 ? _messages[messageIndex - 1] : null;
@@ -1961,6 +1969,17 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (isGroupConversation && !ownMessage && !sameSenderAsPrevious)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6, left: 1),
+                              child: Text(senderLabel,
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: ownMessage ? Colors.white70 : const Color(0xFF6659D4),
+                                  fontSize: 11, fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.15,
+                                )),
+                            ),
                           if (message['deletedAt'] != null)
                             Text('Message deleted',
                               style: TextStyle(fontWeight: FontWeight.w600,
