@@ -1536,15 +1536,13 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
                 child: Row(
                   children: [
-                    Container(width: 48, height: 48,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF9B8CFF), Color(0xFF6254D9)],
-                        ),
+                    CinematicParallax(
+                      child: CinematicAvatar(
+                        label: widget.conversation['title'] as String? ?? 'Group',
+                        size: 54,
+                        isGroup: true,
+                        paletteIndex: 2,
                       ),
-                      child: const Icon(Icons.groups_rounded,
-                        color: Colors.white, size: 25),
                     ),
                     const SizedBox(width: 13),
                     Expanded(
@@ -1560,7 +1558,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                               color: Color(0xFF242137),
                             ),
                           ),
-                          Text('${memberships.length} members',
+                          Text('${memberships.length} members · $onlineCount online',
                             style: const TextStyle(
                               color: Color(0xFF817D95), fontSize: 12,
                             )),
@@ -1603,14 +1601,12 @@ class _ChatThreadPageState extends State<ChatThreadPage> with WidgetsBindingObse
                       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                       leading: Stack(
                         children: [
-                          CircleAvatar(
-                            radius: 21,
-                            backgroundColor: const Color(0xFFE8E4FF),
-                            child: Text(
-                              displayName.isEmpty ? '?' : displayName.substring(0, 1).toUpperCase(),
-                              style: const TextStyle(color: Color(0xFF5549B8),
-                                fontWeight: FontWeight.w800),
-                            ),
+                          CinematicAvatar(
+                            label: displayName.isEmpty ? username : displayName,
+                            size: 42,
+                            paletteIndex: (displayName.codeUnits.fold<int>(
+                              0, (sum, unit) => sum + unit,
+                            ) % 4),
                           ),
                           Positioned(
                             right: 0, bottom: 0,

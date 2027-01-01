@@ -527,6 +527,7 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
   bool _creating = false;
   bool _profileBusy = false;
   bool _showArchived = false;
+  bool _showUnreadOnly = false;
   @override
   void initState() {
     super.initState();
@@ -2138,7 +2139,8 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                 final filtered = searched.where((conversation) {
                   final preferences = conversation['myPreferences'] as Map<String, dynamic>? ?? const {};
                   final archived = preferences['archivedAt'] != null;
-                  return archived == _showArchived;
+                  final unreadCount = (conversation['unreadCount'] as num?)?.toInt() ?? 0;
+                  return archived == _showArchived && (!_showUnreadOnly || unreadCount > 0);
                 }).toList();
                 return Column(children: [
                   Padding(
@@ -2158,20 +2160,38 @@ class _ConversationsPageState extends State<ConversationsPage> with WidgetsBindi
                   ),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(children: [
-                      ChoiceChip(label: const Text('All chats'), selected: !_showArchived,
-                        onSelected: (_) => setState(() => _showArchived = false)),
-                      const SizedBox(width: 8),
-                      ChoiceChip(label: const Text('Archived'), selected: _showArchived,
-                        onSelected: (_) => setState(() => _showArchived = true)),
-                    ]),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        ChoiceChip(label: const Text('All chats'),
+                          selected: !_showArchived && !_showUnreadOnly,
+                          onSelected: (_) => setState(() {
+                            _showArchived = false;
+                            _showUnreadOnly = false;
+                          })),
+                        ChoiceChip(label: const Text('Unread'),
+                          avatar: const Icon(Icons.mark_chat_unread_outlined, size: 16),
+                          selected: _showUnreadOnly,
+                          onSelected: (_) => setState(() {
+                            _showArchived = false;
+                            _showUnreadOnly = !_showUnreadOnly;
+                          })),
+                        ChoiceChip(label: const Text('Archived'),
+                          selected: _showArchived,
+                          onSelected: (_) => setState(() {
+                            _showArchived = true;
+                            _showUnreadOnly = false;
+                          })),
+                      ],
+                    ),
                   ),
                   Expanded(child: filtered.isEmpty
                     ? _EmptyState(icon: Icons.search_off_rounded,
-                        title: _showArchived ? 'No archived conversations' : 'No matching conversations',
+                        title: _showArchived ? 'No archived conversations' : _showUnreadOnly ? 'You are all caught up' : 'No matching conversations',
                         subtitle: _showArchived
                           ? 'Conversations you archive will appear here.'
-                          : 'Try another name or username.',
+                          : _showUnreadOnly ? 'Unread conversations will appear here.' : 'Try another name or username.',
                         action: _conversationQuery.isNotEmpty
                           ? TextButton.icon(
                               onPressed: () => setState(() => _conversationQuery = ''),

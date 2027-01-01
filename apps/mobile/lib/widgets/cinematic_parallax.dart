@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A lightweight, touch-driven perspective surface for large hero cards.
 /// It uses a single transform and no animation ticker, keeping the effect

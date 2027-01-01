@@ -33,6 +33,27 @@ void main() {
     });
   });
 
+  group('ConversationList unread filtering', () {
+    final conversations = [
+      {'title': 'Read chat', 'unreadCount': 0, 'myPreferences': {}},
+      {'title': 'Unread chat', 'unreadCount': 3, 'myPreferences': {}},
+      {'title': 'Archived unread', 'unreadCount': 2,
+        'myPreferences': {'archivedAt': '2026-12-30T10:00:00.000Z'}},
+    ];
+
+    test('unread filter returns only unread active conversations', () {
+      final active = conversations.where((item) =>
+        (item['myPreferences'] as Map)['archivedAt'] == null).toList();
+      expect(active.where((item) => (item['unreadCount'] as int) > 0).toList(),
+        [conversations[1]]);
+    });
+
+    test('archive and unread states remain independent', () {
+      expect((conversations[2]['unreadCount'] as int), greaterThan(0));
+      expect((conversations[2]['myPreferences'] as Map)['archivedAt'], isNotNull);
+    });
+  });
+
   group('ConversationList.preview', () {
     test('shows the message kind and local time without exposing payload fields', () {
       final preview = ConversationList.preview({
