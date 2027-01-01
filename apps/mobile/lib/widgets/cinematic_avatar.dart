@@ -57,8 +57,8 @@ class _CinematicAvatarState extends State<CinematicAvatar>
       onPanUpdate: (details) {
         setState(() {
           _dragTilt = Offset(
-            (_dragTilt.dx + details.delta.dx / diameter).clamp(-0.22, 0.22),
-            (_dragTilt.dy + details.delta.dy / diameter).clamp(-0.22, 0.22),
+            (_dragTilt.dx + details.delta.dx / diameter).clamp(-0.22, 0.22).toDouble(),
+            (_dragTilt.dy + details.delta.dy / diameter).clamp(-0.22, 0.22).toDouble(),
           );
         });
       },
