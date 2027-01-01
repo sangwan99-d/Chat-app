@@ -132,6 +132,7 @@ class _SharedMediaSheetState extends State<_SharedMediaSheet> {
                         decoration: BoxDecoration(color: const Color(0xFFECE9FF),
                           borderRadius: BorderRadius.circular(13)),
                         child: Icon(switch (item.kind) {
+                          SharedMediaKind.all => Icons.folder_shared_rounded,
                           SharedMediaKind.image => Icons.image_rounded,
                           SharedMediaKind.video => Icons.movie_rounded,
                           SharedMediaKind.audio => Icons.audio_file_rounded,
