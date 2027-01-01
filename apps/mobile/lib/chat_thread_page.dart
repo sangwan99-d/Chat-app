@@ -14,6 +14,7 @@ import 'services/message_sync.dart';
 import 'services/message_cache.dart';
 import 'widgets/cinematic_orb_badge.dart';
 import 'widgets/cinematic_avatar.dart';
+import 'widgets/cinematic_parallax.dart';
 import 'widgets/cinematic_depth_field.dart';
 
 class ChatThreadPage extends StatefulWidget {
